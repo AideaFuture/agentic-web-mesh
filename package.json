@@ -1,0 +1,37 @@
+{
+  "name": "agentic-web-mesh",
+  "version": "1.0.0",
+  "description": "Zero-dependency browser-native Open Agentic Web mesh with MIT NANDA / A2A v1.0 discovery, X25519 + XSalsa20-Poly1305 E2EE envelopes, FIPS SHA-256 receipt chains, and live BroadcastChannel multi-tab interop.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://aideafuture.github.io/agentic-web-mesh/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aideafuture/agentic-web-mesh.git"
+  },
+  "keywords": [
+    "agentic-web",
+    "a2a",
+    "nanda",
+    "multi-agent",
+    "e2ee",
+    "x25519",
+    "xsalsa20-poly1305",
+    "broadcast-channel",
+    "zero-dependency",
+    "github-pages"
+  ],
+  "main": "./src/mesh-protocol.mjs",
+  "exports": {
+    ".": "./src/mesh-protocol.mjs",
+    "./crypto": "./src/crypto/nacl_box_zero_dep.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "check": "node --check src/crypto/nacl_box_zero_dep.mjs && node --check src/mesh-protocol.mjs && node --check docs/crypto/nacl_box_zero_dep.mjs && node --check docs/mesh-protocol.mjs && node --check docs/app.mjs && node --check test/agentic-mesh.test.mjs",
+    "test": "node --test test/agentic-mesh.test.mjs",
+    "validate:manifests": "node --input-type=module -e \"import fs from 'node:fs'; import { validateAgentManifest } from './src/mesh-protocol.mjs'; for (const p of ['docs/.well-known/agent-card.json','docs/agent-manifest.json']) { const r = validateAgentManifest(JSON.parse(fs.readFileSync(p,'utf8'))); console.log(p, r.standard, r.valid, r.errors); if (!r.valid) process.exit(1); } const arr = JSON.parse(fs.readFileSync('docs/.well-known/agents.json','utf8')); for (const m of arr) { const r = validateAgentManifest(m); console.log('agents.json:', m.name, r.standard, r.valid, r.errors); if (!r.valid) process.exit(1); }\""
+  }
+}
