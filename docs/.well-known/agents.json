@@ -1,0 +1,100 @@
+[
+  {
+    "id": "did:web:aideafuture.github.io:agentic-web-mesh:broker",
+    "name": "Discovery Broker",
+    "label": "Discovery Broker",
+    "description": "NANDA/A2A v1.0 index and deterministic trust-weighted capability router running purely in the browser.",
+    "role": "broker",
+    "version": "1.0.0",
+    "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json",
+    "supportedInterfaces": [
+      { "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json", "protocolBinding": "A2A-JSON-1.0" },
+      { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+E2EE" }
+    ],
+    "capabilities": { "streaming": false, "pushNotifications": true, "stateTransitionHistory": true, "e2ee": true, "offlineReady": true },
+    "skills": [
+      { "id": "agent-discovery", "name": "NANDA/A2A Discovery", "tags": ["discovery", "routing", "nanda", "a2a"] },
+      { "id": "trust-routing", "name": "Trust-Weighted Routing", "tags": ["trust", "latency", "capability-match"] }
+    ],
+    "agentFacts": {
+      "agentId": "did:web:aideafuture.github.io:agentic-web-mesh:broker",
+      "role": "broker",
+      "certification": { "level": "open-source-self-attested", "issuer": "aideafuture", "issuanceDate": "2026-12-25" },
+      "evaluations": { "trustScore": 0.99, "availability90d": 99.98 },
+      "telemetry": { "p95LatencyMs": 38, "errorRate": 0.0002 }
+    }
+  },
+  {
+    "id": "did:web:aideafuture.github.io:agentic-web-mesh:climate-verifier",
+    "name": "Climate & Civic Data Verifier",
+    "label": "Climate & Civic Data Verifier",
+    "description": "Audits municipal air quality, grid carbon intensity, and open civic datasets inside E2EE browser sessions.",
+    "role": "worker",
+    "version": "1.0.0",
+    "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json#climate-verifier",
+    "supportedInterfaces": [
+      { "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json#climate-verifier", "protocolBinding": "A2A-JSON-1.0" },
+      { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+E2EE" }
+    ],
+    "capabilities": { "streaming": false, "pushNotifications": true, "stateTransitionHistory": true, "e2ee": true, "offlineReady": true },
+    "skills": [
+      { "id": "climate-verification", "name": "Climate & AQI Verification", "tags": ["climate", "aqi", "civic", "carbon", "verification"] },
+      { "id": "civic-data-audit", "name": "Open Civic Data Audit", "tags": ["open-data", "audit", "schema"] }
+    ],
+    "agentFacts": {
+      "agentId": "did:web:aideafuture.github.io:agentic-web-mesh:climate-verifier",
+      "role": "worker",
+      "certification": { "level": "open-source-self-attested", "issuer": "aideafuture", "issuanceDate": "2026-12-25" },
+      "evaluations": { "trustScore": 0.97, "availability90d": 99.92 },
+      "telemetry": { "p95LatencyMs": 74, "errorRate": 0.0008 }
+    }
+  },
+  {
+    "id": "did:web:aideafuture.github.io:agentic-web-mesh:e2ee-relay",
+    "name": "Privacy E2EE Relay",
+    "label": "Privacy E2EE Relay",
+    "description": "Zero-knowledge blind transport relay forwarding XSalsa20-Poly1305 envelopes without decryption keys.",
+    "role": "relay",
+    "version": "1.0.0",
+    "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json#e2ee-relay",
+    "supportedInterfaces": [
+      { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+BlindRelay" }
+    ],
+    "capabilities": { "streaming": false, "pushNotifications": true, "stateTransitionHistory": false, "e2ee": true, "offlineReady": true },
+    "skills": [
+      { "id": "blind-e2ee-relay", "name": "Blind E2EE Relay", "tags": ["relay", "privacy", "e2ee", "zero-knowledge"] }
+    ],
+    "agentFacts": {
+      "agentId": "did:web:aideafuture.github.io:agentic-web-mesh:e2ee-relay",
+      "role": "relay",
+      "certification": { "level": "open-source-self-attested", "issuer": "aideafuture", "issuanceDate": "2026-12-25" },
+      "evaluations": { "trustScore": 0.96, "availability90d": 99.95 },
+      "telemetry": { "p95LatencyMs": 29, "errorRate": 0.0005 }
+    }
+  },
+  {
+    "id": "did:web:aideafuture.github.io:agentic-web-mesh:settlement-auditor",
+    "name": "Settlement Auditor",
+    "label": "Settlement Auditor",
+    "description": "Verifies append-only FIPS SHA-256 task receipt chains, SLA telemetry, and zero-tamper settlement proof.",
+    "role": "auditor",
+    "version": "1.0.0",
+    "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json#settlement-auditor",
+    "supportedInterfaces": [
+      { "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json#settlement-auditor", "protocolBinding": "A2A-JSON-1.0" },
+      { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+E2EE" }
+    ],
+    "capabilities": { "streaming": false, "pushNotifications": true, "stateTransitionHistory": true, "e2ee": true, "offlineReady": true },
+    "skills": [
+      { "id": "receipt-audit", "name": "SHA-256 Receipt Chain Audit", "tags": ["audit", "sha256", "receipt", "settlement"] },
+      { "id": "sla-attestation", "name": "SLA Attestation", "tags": ["sla", "compliance", "attestation"] }
+    ],
+    "agentFacts": {
+      "agentId": "did:web:aideafuture.github.io:agentic-web-mesh:settlement-auditor",
+      "role": "auditor",
+      "certification": { "level": "open-source-self-attested", "issuer": "aideafuture", "issuanceDate": "2026-12-25" },
+      "evaluations": { "trustScore": 0.98, "availability90d": 99.97 },
+      "telemetry": { "p95LatencyMs": 52, "errorRate": 0.0003 }
+    }
+  }
+]
