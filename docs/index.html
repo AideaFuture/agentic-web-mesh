@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="Zero-backend browser-native multi-agent mesh with MIT NANDA / Google A2A v1.0 discovery, X25519 + XSalsa20-Poly1305 E2EE envelopes, FIPS SHA-256 receipt chains, and BroadcastChannel multi-tab interop." />
+<link rel="agent-card" type="application/json" href="./.well-known/agent-card.json" />
+<link rel="alternate" type="application/json" href="./agent-manifest.json" title="Agentic Web Mesh Manifest" />
+<title>Agentic Web Mesh — Open Agentic Web Challenge</title>
+<style>
+  :root {
+    --bg: #050912;
+    --bg-elev: #0b1220;
+    --bg-card: #0f1729;
+    --bg-card-2: #141f37;
+    --bg-input: #09101d;
+    --border: #213252;
+    --border-hi: #345082;
+    --text: #eaf0fc;
+    --muted: #93a7ca;
+    --dim: #62789e;
+    --cyan: #38bdf8;
+    --indigo: #6366f1;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #ef4444;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --emerald-soft: rgba(16, 185, 129, 0.14);
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --rose-soft: rgba(239, 68, 68, 0.15);
+    --aurora: radial-gradient(950px 380px at 10% -12%, rgba(56, 189, 248, 0.16), transparent 60%),
+              radial-gradient(850px 340px at 92% -10%, rgba(99, 102, 241, 0.17), transparent 60%);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+
+  [data-theme="light"] {
+    --bg: #f3f6fb;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-2: #f4f7fc;
+    --bg-input: #f8fafd;
+    --border: #d5dfef;
+    --border-hi: #b1c2df;
+    --text: #0e1930;
+    --muted: #475b7e;
+    --dim: #7184a6;
+    --cyan: #0284c7;
+    --indigo: #4f46e5;
+    --emerald: #059669;
+    --amber: #d97706;
+    --rose: #dc2626;
+    --cyan-soft: rgba(2, 132, 199, 0.11);
+    --emerald-soft: rgba(5, 150, 105, 0.11);
+    --amber-soft: rgba(217, 119, 6, 0.12);
+    --rose-soft: rgba(220, 38, 38, 0.11);
+    --aurora: radial-gradient(950px 380px at 10% -12%, rgba(14, 165, 233, 0.11), transparent 60%),
+              radial-gradient(850px 340px at 92% -10%, rgba(99, 102, 241, 0.09), transparent 60%);
+    --shadow: 0 10px 26px rgba(15, 27, 51, 0.07);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .aurora { position: fixed; inset: 0; background: var(--aurora); pointer-events: none; z-index: 0; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1420px; margin: 0 auto; padding: 10px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .logo-box {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--cyan), var(--indigo));
+    display: grid; place-items: center;
+    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.28);
+    flex-shrink: 0;
+  }
+  .brand h1 { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.2; }
+  .brand-meta { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin-top: 2px; }
+  .dot-live {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
+    display: inline-block; animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1420px; margin: 0 auto; padding: 20px 20px 56px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg-card-2); color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge-cyan { background: var(--cyan-soft); border-color: rgba(56, 189, 248, 0.35); color: var(--cyan); }
+  .badge-emerald { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); }
+  .badge-amber { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.35); color: var(--amber); }
+  .badge-rose { background: var(--rose-soft); border-color: rgba(239, 68, 68, 0.4); color: var(--rose); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg-card-2); color: var(--text); font-family: inherit;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--cyan), var(--indigo));
+    border-color: transparent; color: #fff;
+    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
+  }
+  .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
+  .btn-danger { background: var(--rose-soft); border-color: rgba(239, 68, 68, 0.45); color: var(--rose); }
+  .btn-danger:hover { background: var(--rose); color: #fff; border-color: var(--rose); }
+  .btn-emerald { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.45); color: var(--emerald); }
+  .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+  .hero {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .hero h2 { font-size: clamp(22px, 2.8vw, 31px); font-weight: 800; letter-spacing: -0.5px; line-height: 1.22; }
+  .grad {
+    background: linear-gradient(90deg, var(--cyan), #818cf8, #34d399);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p { color: var(--muted); font-size: 13.5px; max-width: 760px; margin-top: 7px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .kpi {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 13px 16px; position: relative; overflow: hidden; box-shadow: var(--shadow);
+  }
+  .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cyan); }
+  .kpi.k-em::before { background: var(--emerald); }
+  .kpi.k-am::before { background: var(--amber); }
+  .kpi.k-ro::before { background: var(--rose); }
+  .kpi-lbl { font-size: 11.5px; color: var(--muted); }
+  .kpi-val { font-family: var(--mono); font-size: 22px; font-weight: 800; margin-top: 3px; letter-spacing: -0.4px; }
+  .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .card-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .card-sub { font-size: 11.5px; color: var(--muted); }
+
+  .controls {
+    display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 13px;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .input, .textarea {
+    width: 100%; padding: 8px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-input); color: var(--text);
+    font-family: inherit; font-size: 12.5px; outline: none;
+  }
+  .input:focus, .textarea:focus { border-color: var(--cyan); }
+  .textarea { font-family: var(--mono); font-size: 11.5px; resize: vertical; }
+  .mono { font-family: var(--mono); }
+
+  .main-grid { display: grid; grid-template-columns: 1.32fr 1fr; gap: 16px; margin-bottom: 16px; align-items: start; }
+
+  .svg-shell {
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px; overflow-x: auto;
+  }
+  .mesh-edge { stroke: var(--border-hi); stroke-width: 2; fill: none; }
+  .mesh-edge-flow {
+    stroke: var(--cyan); stroke-width: 2.2; fill: none;
+    stroke-dasharray: 6 7; animation: flow 1.15s linear infinite; opacity: 0.42;
+  }
+  .mesh-edge-flow.hot { opacity: 1; stroke-width: 3.1; }
+  .mesh-edge-flow.tamper { stroke: var(--rose); opacity: 1; stroke-width: 3.2; animation-duration: 0.55s; }
+  .mesh-edge-flow.ok { stroke: var(--emerald); opacity: 1; stroke-width: 3; }
+  @keyframes flow { to { stroke-dashoffset: -26; } }
+
+  .mesh-node { cursor: pointer; }
+  .mesh-node rect.nbg {
+    fill: var(--bg-card); stroke: var(--border-hi); stroke-width: 1.6;
+    transition: stroke 0.18s ease, fill 0.18s ease;
+  }
+  .mesh-node.selected rect.nbg { stroke: var(--cyan); stroke-width: 2.6; fill: color-mix(in srgb, var(--cyan) 11%, var(--bg-card)); }
+  .mesh-node.active rect.nbg { stroke: var(--emerald); stroke-width: 2.6; fill: color-mix(in srgb, var(--emerald) 12%, var(--bg-card)); }
+  .mesh-node.tamper rect.nbg { stroke: var(--rose); stroke-width: 2.8; fill: color-mix(in srgb, var(--rose) 14%, var(--bg-card)); }
+  .mesh-node.peer rect.nbg { stroke: var(--indigo); stroke-width: 2.1; stroke-dasharray: 5 3; }
+  .n-tag { fill: var(--dim); font-family: var(--mono); font-size: 9.5px; }
+  .n-title { fill: var(--text); font-family: var(--sans); font-size: 12.5px; font-weight: 700; }
+  .n-sub { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+
+  .node-info {
+    margin-top: 12px; background: var(--bg-card-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; font-size: 12px;
+  }
+
+  .subtabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; }
+  .stab {
+    padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-input); color: var(--muted); font-family: inherit;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .stab.active { background: var(--cyan); border-color: var(--cyan); color: #fff; }
+  .spanel { display: none; }
+  .spanel.active { display: block; }
+
+  .timeline { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding-right: 4px; }
+  .ev-item {
+    border: 1px solid var(--border); border-left: 3px solid var(--cyan);
+    background: var(--bg-input); border-radius: 8px; padding: 8px 11px; font-size: 11.8px;
+  }
+  .ev-item.ev-tamper, .ev-item.ev-blocked { border-left-color: var(--rose); background: color-mix(in srgb, var(--rose) 8%, var(--bg-input)); }
+  .ev-item.ev-complete, .ev-item.ev-work { border-left-color: var(--emerald); }
+  .ev-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 2px; }
+  .ev-det { color: var(--muted); word-break: break-word; }
+
+  .proof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .proof-box {
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 11px; font-family: var(--mono); word-break: break-all;
+    max-height: 112px; overflow-y: auto;
+  }
+  .proof-box h5 { font-family: var(--sans); font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+
+  .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  thead th { text-align: left; padding: 8px 9px; background: var(--bg-card-2); color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody td { padding: 7px 9px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr.bad-row { background: var(--rose-soft); }
+
+  .code-pre {
+    background: #050810; color: #c7d6f0; border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; font-family: var(--mono); font-size: 11.5px; max-height: 310px;
+    overflow: auto; white-space: pre; line-height: 1.5;
+  }
+  [data-theme="light"] .code-pre { background: #0f172a; color: #dbeafe; }
+
+  .peer-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .peer-card {
+    background: var(--bg-input); border: 1px solid var(--border); border-left: 3px solid var(--indigo);
+    border-radius: 8px; padding: 9px 11px; font-size: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+
+  .val-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 99;
+    background: var(--bg-elev); border: 1px solid var(--cyan); color: var(--text);
+    padding: 9px 15px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+    box-shadow: var(--shadow); opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: all 0.2s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  footer {
+    margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    font-size: 11.5px; color: var(--dim);
+  }
+  footer a { color: var(--cyan); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  @media (max-width: 1080px) {
+    .main-grid, .val-grid { grid-template-columns: 1fr; }
+    .controls { grid-template-columns: 1fr; }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .kpis, .proof-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo-box" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="5" cy="12" r="2.6" fill="#fff"/>
+          <circle cx="19" cy="6" r="2.6" fill="#34d399"/>
+          <circle cx="19" cy="18" r="2.6" fill="#fff"/>
+          <circle cx="12" cy="12" r="2.4" fill="#38bdf8"/>
+          <path d="M7.5 11.2L16.4 7M7.5 12.8L16.4 17M12 12L17 7.5M12 12L17 16.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Agentic Web Mesh</h1>
+        <div class="brand-meta">
+          <span class="dot-live"></span>
+          <span>Open Agentic Web Challenge · Zero Backend · Zero External CDN</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="badge badge-cyan">MIT NANDA / A2A v1.0</span>
+      <span class="badge badge-emerald">X25519 + XSalsa20-Poly1305</span>
+      <button class="btn btn-sm" id="btnOpenSecondTab" type="button">↗ Open 2nd Tab (Live Interop)</button>
+      <button class="btn btn-sm" id="btnTheme" type="button">☀ Light</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <div class="row" style="margin-bottom:8px;">
+        <span class="badge badge-cyan">Browser-Native Autonomous Agent Network</span>
+        <span class="badge">MIT License · 0 npm dependencies</span>
+        <span class="badge" id="tabIdentityBadge">Tab Agent: initializing…</span>
+      </div>
+      <h2>
+        Open Discovery. <span class="grad">Blind-Relay E2EE.</span> Verifiable Receipts.
+      </h2>
+      <p>
+        Autonomous web agents discover each other via standard <code>/.well-known/agent-card.json</code> and MIT NANDA <code>AgentFacts</code> manifests, exchange end-to-end encrypted payloads with real <strong>RFC 7748 X25519 + XSalsa20-Poly1305</strong> envelopes (including live cross-tab <code>BroadcastChannel</code>), block 1-byte MITM tampering, and settle chained <strong>FIPS 180-4 SHA-256</strong> receipts — directly in the browser with zero servers.
+      </p>
+    </div>
+  </section>
+
+  <!-- KPIs -->
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-lbl">Registered Mesh Agents</div>
+      <div class="kpi-val" id="kpiAgents">4</div>
+      <div class="kpi-sub" id="kpiPeersSub">4 local + 0 live peer tabs</div>
+    </div>
+    <div class="kpi k-em">
+      <div class="kpi-lbl">E2EE Runs Verified</div>
+      <div class="kpi-val" id="kpiVerified" style="color:var(--emerald);">0</div>
+      <div class="kpi-sub">Poly1305 MAC + SHA-256 OK</div>
+    </div>
+    <div class="kpi k-am">
+      <div class="kpi-lbl">Blind Relay Opacity</div>
+      <div class="kpi-val" id="kpiRelayOpaque" style="color:var(--amber);">VERIFIED</div>
+      <div class="kpi-sub">Relay decryption attempts rejected</div>
+    </div>
+    <div class="kpi k-ro">
+      <div class="kpi-lbl">MITM Tampers Blocked</div>
+      <div class="kpi-val" id="kpiBlocked" style="color:var(--rose);">0</div>
+      <div class="kpi-sub" id="kpiChainSub">Receipt chain: idle</div>
+    </div>
+  </section>
+
+  <!-- Action Bar -->
+  <section class="controls">
+    <input class="input" id="taskPromptInput" value="Verify municipal grid carbon intensity (gCO2/kWh) & AQI compliance for District 4 solar microgrid." aria-label="Task prompt" />
+    <div class="row">
+      <button class="btn btn-primary" id="btnRunCollab" type="button">⚡ Run 4-Node E2EE Collaboration</button>
+      <button class="btn btn-danger" id="btnRunTamper" type="button">🛡 Inject 1-Byte MITM Tamper</button>
+      <button class="btn btn-emerald" id="btnPingTabs" type="button">📡 Ping Peer Tabs</button>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <section class="main-grid">
+    <!-- Left: Interactive SVG Topology -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Live Autonomous Agent Topology</div>
+          <div class="card-sub">Click any agent node to inspect its NANDA AgentFacts, X25519 fingerprint, trust score, and p95 latency.</div>
+        </div>
+        <span class="badge badge-cyan" id="runStateBadge">state: idle</span>
+      </div>
+
+      <div class="svg-shell">
+        <svg id="meshSvg" viewBox="0 0 760 360" width="100%" style="min-width:600px;display:block;" aria-label="Agentic Web Mesh Topology Graph">
+          <defs>
+            <marker id="arrCyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arrRose" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#ef4444"/>
+            </marker>
+            <marker id="arrEm" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#10b981"/>
+            </marker>
+          </defs>
+
+          <!-- Static base edges -->
+          <path d="M 205 90 L 295 90" class="mesh-edge"/>
+          <path id="edge-broker-relay" d="M 205 90 L 292 90" class="mesh-edge-flow" marker-end="url(#arrCyan)"/>
+
+          <path d="M 465 90 L 550 90" class="mesh-edge"/>
+          <path id="edge-relay-verifier" d="M 465 90 L 547 90" class="mesh-edge-flow" marker-end="url(#arrCyan)"/>
+
+          <path d="M 638 140 C 638 220, 495 250, 470 250" class="mesh-edge"/>
+          <path id="edge-verifier-auditor" d="M 638 140 C 638 220, 495 250, 472 250" class="mesh-edge-flow" marker-end="url(#arrEm)"/>
+
+          <path d="M 290 250 C 165 250, 120 205, 120 142" class="mesh-edge"/>
+          <path id="edge-auditor-broker" d="M 290 250 C 165 250, 120 205, 120 145" class="mesh-edge-flow" marker-end="url(#arrEm)"/>
+
+          <!-- Discovery dashed link -->
+          <path d="M 185 60 Q 380 8 575 60" stroke="var(--dim)" stroke-width="1.3" stroke-dasharray="4 5" fill="none" opacity="0.55"/>
+          <text x="380" y="25" text-anchor="middle" class="n-tag">NANDA / A2A v1.0 Discovery &amp; Trust Routing</text>
+          <text x="510" y="79" text-anchor="middle" class="n-tag" id="relayEdgeLabel">opaque ct</text>
+          <text x="380" y="208" text-anchor="middle" class="n-tag">FIPS SHA-256 Receipt Chain</text>
+
+          <!-- Dynamic peer link layer -->
+          <g id="peerLinksLayer"></g>
+
+          <!-- Node: Broker -->
+          <g class="mesh-node selected" data-node="broker" transform="translate(30,45)">
+            <rect class="nbg" width="175" height="90" rx="12"/>
+            <circle class="n-led" cx="156" cy="18" r="5" fill="#10b981"/>
+            <text x="14" y="21" class="n-tag">BROKER · 0.99 TRUST</text>
+            <text x="14" y="46" class="n-title">Discovery Broker</text>
+            <text x="14" y="64" class="n-sub">A2A Index &amp; Capability Router</text>
+            <text x="14" y="79" class="n-tag" id="fp-broker">x25519: …</text>
+          </g>
+
+          <!-- Node: Relay -->
+          <g class="mesh-node" data-node="relay" transform="translate(295,45)">
+            <rect class="nbg" width="170" height="90" rx="12"/>
+            <circle class="n-led" cx="151" cy="18" r="5" fill="#f59e0b"/>
+            <text x="14" y="21" class="n-tag">RELAY · ZERO-KNOWLEDGE</text>
+            <text x="14" y="46" class="n-title">Privacy E2EE Relay</text>
+            <text x="14" y="64" class="n-sub">Blind Envelope Forwarder</text>
+            <text x="14" y="79" class="n-tag" id="fp-relay">x25519: …</text>
+          </g>
+
+          <!-- Node: Verifier -->
+          <g class="mesh-node" data-node="verifier" transform="translate(552,45)">
+            <rect class="nbg" width="180" height="90" rx="12"/>
+            <circle class="n-led" cx="161" cy="18" r="5" fill="#10b981"/>
+            <text x="14" y="21" class="n-tag">WORKER · 0.97 TRUST</text>
+            <text x="14" y="46" class="n-title">Climate Data Verifier</text>
+            <text x="14" y="64" class="n-sub">AQI &amp; Grid Carbon Auditor</text>
+            <text x="14" y="79" class="n-tag" id="fp-verifier">x25519: …</text>
+          </g>
+
+          <!-- Node: Auditor -->
+          <g class="mesh-node" data-node="auditor" transform="translate(290,218)">
+            <rect class="nbg" width="180" height="84" rx="12"/>
+            <circle class="n-led" cx="161" cy="18" r="5" fill="#38bdf8"/>
+            <text x="14" y="21" class="n-tag">AUDITOR · 0.98 TRUST</text>
+            <text x="14" y="45" class="n-title">Settlement Auditor</text>
+            <text x="14" y="62" class="n-sub">SHA-256 Chain &amp; SLA Proof</text>
+            <text x="14" y="76" class="n-tag" id="fp-auditor">x25519: …</text>
+          </g>
+
+          <!-- Dynamic peer nodes layer (BroadcastChannel tabs) -->
+          <g id="peerNodesLayer"></g>
+
+          <!-- Legend pill when no peer tab connected -->
+          <text x="380" y="340" text-anchor="middle" class="n-tag" id="peerHintSvg">Tip: Click “Open 2nd Tab” in the top bar to see real BroadcastChannel peer discovery appear here.</text>
+        </svg>
+      </div>
+
+      <div class="node-info" id="nodeInspector">Select a node above to inspect its capabilities and cryptographic identity.</div>
+    </div>
+
+    <!-- Right: Tabbed Inspector -->
+    <div class="card">
+      <div class="subtabs">
+        <button class="stab active" data-stab="sp-crypto" type="button">Crypto Run &amp; Proof</button>
+        <button class="stab" data-stab="sp-receipts" type="button">SHA-256 Receipts</button>
+        <button class="stab" data-stab="sp-tabs" type="button">Multi-Tab BroadcastChannel</button>
+      </div>
+
+      <!-- Subtab 1: Crypto Timeline -->
+      <div class="spanel active" id="sp-crypto">
+        <div class="timeline" id="eventTimeline">
+          <div class="ev-item">
+            <div class="ev-top"><span>Ready</span><span class="mono">IDLE</span></div>
+            <div class="ev-det">Click <strong>Run 4-Node E2EE Collaboration</strong> to execute real X25519 + XSalsa20-Poly1305 encryption across all 4 autonomous agents, or click <strong>Inject 1-Byte MITM Tamper</strong> to watch Poly1305 reject a forged ciphertext even after recomputing the public SHA-256 envelope hash.</div>
+          </div>
+        </div>
+
+        <div class="proof-grid">
+          <div class="proof-box">
+            <h5>In-Transit Ciphertext &amp; Blind Relay Probe</h5>
+            <div id="proofCipher">— run collaboration to inspect opaque envelope —</div>
+          </div>
+          <div class="proof-box">
+            <h5>Recipient Verification / Decrypted Result</h5>
+            <div id="proofPlain">— awaiting cryptographic verification —</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab 2: Receipts -->
+      <div class="spanel" id="sp-receipts">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <span class="badge" id="chainVerifyBadge">No receipts yet</span>
+          <button class="btn btn-danger btn-sm" id="btnTamperReceipt" type="button" disabled>Tamper Receipt #2</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Route</th><th>Status</th><th>prevHash → receiptHash</th></tr>
+            </thead>
+            <tbody id="receiptTableBody">
+              <tr><td colspan="4" style="color:var(--dim);text-align:center;padding:18px;">Run a collaboration to generate a 4-link FIPS SHA-256 receipt chain.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Subtab 3: Live Multi-Tab BroadcastChannel -->
+      <div class="spanel" id="sp-tabs">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <span class="badge badge-cyan" id="bcSupportBadge">BroadcastChannel checking…</span>
+          <button class="btn btn-sm" id="btnBcAnnounce" type="button">Re-Announce Manifest</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+          Open this exact page in a <strong>second browser tab</strong>. Both tabs automatically discover each other’s A2A/NANDA manifest and ephemeral X25519 public key over <code>BroadcastChannel("agentic-web-mesh-v1")</code> — zero server required.
+        </div>
+        <div class="peer-list" id="peerList">
+          <div style="font-size:12px;color:var(--dim);padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center;">No peer tabs discovered yet. Click “Open 2nd Tab” above!</div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <input class="input" id="peerTaskInput" style="flex:1;" value="Cross-tab verification ping: confirm renewable telemetry digest." aria-label="Peer tab encrypted task" />
+          <button class="btn btn-primary btn-sm" id="btnSendPeerTask" type="button" disabled>Send E2EE Task</button>
+        </div>
+        <div class="timeline" id="peerLog" style="margin-top:10px;max-height:135px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Manifest Inspector & Validator -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <div class="card-title">Standard JSON Manifest Inspector &amp; Custom Validator (MIT NANDA / Google A2A v1.0)</div>
+        <div class="card-sub">Inspect real static discovery documents deployed on GitHub Pages or paste any third-party Agent Card JSON to validate and mount into the live registry.</div>
+      </div>
+      <div class="row" id="manifestTabRow">
+        <button class="btn btn-sm btn-primary" data-mfile="./.well-known/agent-card.json" type="button">.well-known/agent-card.json</button>
+        <button class="btn btn-sm" data-mfile="./.well-known/agents.json" type="button">.well-known/agents.json</button>
+        <button class="btn btn-sm" data-mfile="./agent-manifest.json" type="button">agent-manifest.json</button>
+        <button class="btn btn-sm" data-mfile="custom" type="button">Custom Validator</button>
+      </div>
+    </div>
+
+    <div class="val-grid">
+      <div>
+        <pre class="code-pre" id="manifestCodePre">Loading manifest…</pre>
+        <div id="customManifestBox" style="display:none;">
+          <textarea class="textarea" id="customManifestInput" rows="12" placeholder="Paste any A2A v1.0 Agent Card or MIT NANDA AgentFacts JSON here…"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-primary btn-sm" id="btnValidateCustom" type="button">Validate JSON</button>
+            <button class="btn btn-emerald btn-sm" id="btnMountCustom" type="button" disabled>Mount Into Live Registry</button>
+          </div>
+        </div>
+      </div>
+      <div class="node-info" style="margin-top:0;" id="manifestValidationPanel">
+        Running validator…
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      <strong>Agentic Web Mesh</strong> · MIT License · Pure ESM · Zero npm deps · Zero external CDNs ·
+      <a href="./.well-known/agent-card.json" target="_blank" rel="noopener">agent-card.json</a> ·
+      <a href="./.well-known/agents.json" target="_blank" rel="noopener">agents.json</a> ·
+      <a href="./agent-manifest.json" target="_blank" rel="noopener">agent-manifest.json</a>
+    </div>
+    <div>Built for the Open Agentic Web Challenge (Cognizant × Mozilla Otari × MIT NANDA × AWS)</div>
+  </footer>
+</main>
+
+<div class="toast" id="toast">Done</div>
+
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
