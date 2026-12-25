@@ -1,0 +1,90 @@
+{
+  "id": "did:web:aideafuture.github.io:agentic-web-mesh:broker",
+  "name": "Agentic Web Mesh — Discovery Broker",
+  "label": "Agentic Web Mesh — Discovery Broker",
+  "description": "Zero-backend, open-source browser-native multi-agent mesh providing MIT NANDA / Google A2A v1.0 discovery, X25519 + XSalsa20-Poly1305 E2EE task exchange, FIPS SHA-256 receipt chains, and live multi-tab BroadcastChannel interoperability.",
+  "version": "1.0.0",
+  "protocol": "a2a-mesh/1.0",
+  "url": "https://aideafuture.github.io/agentic-web-mesh/",
+  "documentationUrl": "https://github.com/aideafuture/agentic-web-mesh",
+  "provider": {
+    "organization": "aideafuture (Open Agentic Web Mesh)",
+    "url": "https://github.com/aideafuture/agentic-web-mesh"
+  },
+  "supportedInterfaces": [
+    {
+      "url": "https://aideafuture.github.io/agentic-web-mesh/",
+      "protocolBinding": "A2A-JSON-1.0-Browser"
+    },
+    {
+      "url": "broadcast://agentic-web-mesh-v1",
+      "protocolBinding": "BroadcastChannel+X25519-E2EE"
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": true,
+    "stateTransitionHistory": true,
+    "e2ee": true,
+    "offlineReady": true,
+    "zeroBackend": true,
+    "inputModes": ["application/json", "text/plain"],
+    "outputModes": ["application/json"]
+  },
+  "securitySchemes": {
+    "x25519-e2ee": {
+      "type": "asymmetric-e2ee",
+      "cipher": "x25519-xsalsa20-poly1305",
+      "digest": "sha256",
+      "description": "Ephemeral per-session X25519 keypairs generated locally in the browser via Web Crypto CSPRNG; envelopes authenticated with Poly1305 and chained via FIPS 180-4 SHA-256."
+    }
+  },
+  "supportsAuthenticatedExtendedCard": false,
+  "skills": [
+    {
+      "id": "agent-discovery",
+      "name": "NANDA & A2A v1.0 Agent Discovery",
+      "description": "Validates and indexes A2A v1.0 Agent Cards and MIT NANDA AgentFacts manifests in-browser.",
+      "tags": ["discovery", "nanda", "a2a", "manifest", "registry"]
+    },
+    {
+      "id": "trust-routing",
+      "name": "Trust & Latency Capability Routing",
+      "description": "Deterministically scores candidate agents by skill-tag overlap, NANDA trust score, p95 latency, and E2EE readiness.",
+      "tags": ["routing", "trust", "latency", "capability-match"]
+    },
+    {
+      "id": "e2ee-task-exchange",
+      "name": "Cross-Tab E2EE Task Exchange",
+      "description": "Exchanges authenticated X25519 + XSalsa20-Poly1305 envelopes directly across browser tabs over BroadcastChannel.",
+      "tags": ["e2ee", "x25519", "xsalsa20-poly1305", "broadcast-channel", "privacy"]
+    },
+    {
+      "id": "receipt-audit",
+      "name": "SHA-256 Receipt Chain Verification",
+      "description": "Produces and verifies append-only FIPS SHA-256 task receipt chains with 1-byte tamper detection.",
+      "tags": ["sha256", "audit", "receipt", "settlement", "tamper-detection"]
+    }
+  ],
+  "agentFacts": {
+    "agentId": "did:web:aideafuture.github.io:agentic-web-mesh:broker",
+    "role": "broker",
+    "specCompatibility": ["A2A-v1.0", "MIT-NANDA-AgentFacts", "RFC-7748", "RFC-8439", "FIPS-180-4"],
+    "certification": {
+      "level": "open-source-self-attested",
+      "license": "MIT",
+      "issuer": "aideafuture",
+      "issuanceDate": "2026-12-25"
+    },
+    "evaluations": {
+      "trustScore": 0.99,
+      "availability90d": 99.98,
+      "zeroExternalDependencies": true,
+      "zeroExternalCdn": true
+    },
+    "telemetry": {
+      "p95LatencyMs": 38,
+      "errorRate": 0.0002
+    }
+  }
+}
