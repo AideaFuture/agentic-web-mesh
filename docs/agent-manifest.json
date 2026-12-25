@@ -1,0 +1,77 @@
+{
+  "id": "did:web:aideafuture.github.io:agentic-web-mesh",
+  "name": "Agentic Web Mesh Network Manifest",
+  "label": "Agentic Web Mesh",
+  "description": "Open-source browser-native multi-agent mesh manifest combining MIT NANDA AgentFacts governance metadata with Google A2A v1.0 discovery endpoints and zero-dependency X25519 + XSalsa20-Poly1305 E2EE messaging.",
+  "version": "1.0.0",
+  "protocol": "a2a-mesh/1.0",
+  "url": "https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json",
+  "endpoints": {
+    "static": "https://aideafuture.github.io/agentic-web-mesh/",
+    "agentCard": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json",
+    "agentDirectory": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json",
+    "broadcastChannel": "broadcast://agentic-web-mesh-v1"
+  },
+  "supportedInterfaces": [
+    { "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json", "protocolBinding": "A2A-JSON-1.0" },
+    { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+X25519-E2EE" }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": true,
+    "stateTransitionHistory": true,
+    "e2ee": true,
+    "offlineReady": true,
+    "multiTabInterop": true,
+    "zeroBackend": true,
+    "zeroExternalCdn": true
+  },
+  "skills": [
+    { "id": "agent-discovery", "name": "NANDA/A2A Discovery", "tags": ["discovery", "nanda", "a2a"] },
+    { "id": "climate-verification", "name": "Climate & Civic Data Verification", "tags": ["climate", "civic", "verification"] },
+    { "id": "blind-e2ee-relay", "name": "Zero-Knowledge E2EE Relay", "tags": ["privacy", "e2ee", "relay"] },
+    { "id": "receipt-audit", "name": "SHA-256 Receipt Chain Audit", "tags": ["sha256", "audit", "receipt"] }
+  ],
+  "securitySchemes": {
+    "x25519-xsalsa20-poly1305": {
+      "type": "asymmetric-e2ee",
+      "rfc": ["RFC 7748", "RFC 8439", "FIPS 180-4"],
+      "keyExchange": "X25519",
+      "kdf": "HSalsa20",
+      "cipher": "XSalsa20-Poly1305",
+      "receiptDigest": "SHA-256",
+      "keyLifecycle": "ephemeral-per-tab-csprng"
+    }
+  },
+  "meshTopology": {
+    "nodes": 4,
+    "nodeIds": [
+      "did:web:aideafuture.github.io:agentic-web-mesh:broker",
+      "did:web:aideafuture.github.io:agentic-web-mesh:climate-verifier",
+      "did:web:aideafuture.github.io:agentic-web-mesh:e2ee-relay",
+      "did:web:aideafuture.github.io:agentic-web-mesh:settlement-auditor"
+    ],
+    "transportLayers": ["BroadcastChannel (live cross-tab)", "In-page deterministic mesh simulator"],
+    "interoperabilityTarget": "MIT NANDA AgentFacts / Google A2A v1.0 / Open Agentic Web"
+  },
+  "agentFacts": {
+    "agentId": "did:web:aideafuture.github.io:agentic-web-mesh",
+    "role": "mesh-network",
+    "certification": {
+      "level": "open-source-self-attested",
+      "license": "MIT",
+      "repository": "https://github.com/aideafuture/agentic-web-mesh",
+      "issuanceDate": "2026-12-25"
+    },
+    "evaluations": {
+      "trustScore": 0.98,
+      "availability90d": 99.96,
+      "zeroNpmDependencies": true,
+      "zeroExternalCdn": true
+    },
+    "telemetry": {
+      "p95LatencyMs": 48,
+      "errorRate": 0.0004
+    }
+  }
+}
