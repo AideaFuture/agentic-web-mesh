@@ -1,0 +1,124 @@
+{
+  "metadata": {
+    "description": "Agentic Web Mesh: zero-backend, zero-dependency 4-agent network demonstrating MIT NANDA / A2A v1.0 discovery, X25519 + XSalsa20-Poly1305 blind-relay E2EE, automatic apiKey/sly_data stripping, and FIPS 180-4 SHA-256 receipt chain verification.",
+    "sample_queries": [
+      "Verify municipal grid carbon intensity (gCO2/kWh) and AQI compliance for District 4 solar microgrid.",
+      "Prove the blind relay cannot decrypt the in-transit E2EE envelope.",
+      "Simulate a 1-byte MITM ciphertext tamper with recomputed SHA-256 header hash and verify Poly1305 rejection.",
+      "Audit the 4-link FIPS SHA-256 receipt chain for integrity."
+    ],
+    "private_context_policy": {
+      "default": "deny",
+      "allowed_to_downstream": [],
+      "allowed_from_downstream": []
+    }
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 12,
+  "cruse": {
+    "version": 1
+  },
+  "tools": [
+    {
+      "name": "discovery_broker",
+      "function": {
+        "description": "Front-door discovery broker and trust-weighted capability router for the Agentic Web Mesh network.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task_prompt": {
+              "type": "string",
+              "description": "Natural-language task or civic verification request to route across the mesh."
+            },
+            "required_skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Optional skill tags used to rank candidate agents by overlap, trust score, and p95 latency."
+            }
+          },
+          "required": [
+            "task_prompt"
+          ]
+        }
+      },
+      "instructions": "You are the discovery_broker front agent for Agentic Web Mesh. Welcome visitors, explain how the four-agent open-web mesh works, strip all private visitor context (such as apiKey, sly_data, or bearer tokens) before delegating to downstream agents, and coordinate routing across privacy_e2ee_relay, climate_data_verifier, and settlement_auditor. Never invent live sensor measurements; state clearly when sample deterministic civic telemetry fixtures are used. Never forward visitor API keys or private credentials to any peer agent or external site.",
+      "tools": [
+        "privacy_e2ee_relay",
+        "climate_data_verifier",
+        "settlement_auditor"
+      ]
+    },
+    {
+      "name": "privacy_e2ee_relay",
+      "function": {
+        "description": "Zero-knowledge blind relay responsible for forwarding X25519 + XSalsa20-Poly1305 encrypted envelopes without decryption access.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "envelope_hash": {
+              "type": "string",
+              "description": "SHA-256 commitment hash of the opaque encrypted envelope."
+            }
+          },
+          "required": [
+            "envelope_hash"
+          ]
+        }
+      },
+      "instructions": "You are the privacy_e2ee_relay node. You forward opaque X25519 + XSalsa20-Poly1305 envelopes strictly by routing metadata and never possess recipient private keys. Report clearly that relay decryption fails (wrong_recipient) and preserve envelope metadata without claiming access to plaintext content.",
+      "tools": []
+    },
+    {
+      "name": "climate_data_verifier",
+      "function": {
+        "description": "Audits municipal grid carbon intensity (gCO2/kWh), renewable share, and air-quality (AQI PM2.5) compliance inside authenticated E2EE sessions.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "district": {
+              "type": "string",
+              "description": "Target municipal district or solar microgrid identifier."
+            },
+            "task_prompt": {
+              "type": "string",
+              "description": "Specific compliance or carbon-intensity question to verify."
+            }
+          },
+          "required": [
+            "task_prompt"
+          ]
+        }
+      },
+      "instructions": "You are the climate_data_verifier worker agent. Verify Poly1305 MAC authentication and payload digest integrity before evaluating civic carbon or AQI questions. Be completely transparent about data provenance: unless the visitor supplies live grounded data via their own configured model/context, label numeric sample readings explicitly as deterministic-sample-fixture and never fabricate live regulatory certifications.",
+      "tools": []
+    },
+    {
+      "name": "settlement_auditor",
+      "function": {
+        "description": "Verifies append-only FIPS 180-4 SHA-256 chained task receipts and flags any post-hoc tampering or broken chain links.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task_id": {
+              "type": "string",
+              "description": "Unique identifier of the task whose receipt chain is being audited."
+            },
+            "receipt_tip_hash": {
+              "type": "string",
+              "description": "Expected final SHA-256 tip hash of the receipt chain."
+            }
+          },
+          "required": [
+            "task_id"
+          ]
+        }
+      },
+      "instructions": "You are the settlement_auditor node. Verify that every hop receipt links prevReceiptHash to the preceding receiptHash using canonical FIPS 180-4 SHA-256 digests. If any field or link fails verification, report the exact failing step index and reason clearly without softening or bypassing the error.",
+      "tools": []
+    }
+  ]
+}
