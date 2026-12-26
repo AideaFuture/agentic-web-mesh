@@ -24,11 +24,13 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Verify zero-dependency parity between src/ and docs/
+      - name: Verify zero-dependency parity & MVP Profile 0.3 static bundle files
         run: |
           cmp -s src/crypto/nacl_box_zero_dep.mjs docs/crypto/nacl_box_zero_dep.mjs
           cmp -s src/mesh-protocol.mjs docs/mesh-protocol.mjs
-          test -f docs/.nojekyll
+          for f in docs/.nojekyll docs/agent-manifest.json docs/agentic_web_mesh.network.json docs/links.json docs/agent-mcp.json docs/.well-known/nsdeploy.json docs/.well-known/nsdeploy-agent.json docs/.well-known/agent-card.json docs/.well-known/agents.json; do
+            test -f "$f"
+          done
 
       - name: Syntax check all ESM modules
         run: npm run check
