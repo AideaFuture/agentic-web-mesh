@@ -1,20 +1,104 @@
 {
+  "brand": "Agentic Web Mesh",
   "id": "did:web:aideafuture.github.io:agentic-web-mesh",
   "name": "Agentic Web Mesh Network Manifest",
   "label": "Agentic Web Mesh",
-  "description": "Open-source browser-native multi-agent mesh manifest combining MIT NANDA AgentFacts governance metadata with Google A2A v1.0 discovery endpoints and zero-dependency X25519 + XSalsa20-Poly1305 E2EE messaging.",
+  "description": "Open-source browser-native multi-agent mesh conforming to Cognizant Open Agentic Web MVP Profile 0.3, Google A2A v1.0, and MIT NANDA AgentFacts with zero-dependency X25519 + XSalsa20-Poly1305 E2EE messaging.",
   "version": "1.0.0",
   "protocol": "a2a-mesh/1.0",
   "url": "https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json",
+  "networks": [
+    {
+      "name": "agentic_web_mesh",
+      "front_man": "discovery_broker",
+      "hocon": "./agentic_web_mesh.network.json",
+      "description": "Four-agent open web mesh combining NANDA/A2A discovery, zero-knowledge X25519 + XSalsa20-Poly1305 blind relay forwarding, civic climate verification, and FIPS SHA-256 receipt chain auditing.",
+      "tags": [
+        "agentified-website",
+        "open-agentic-web",
+        "e2ee",
+        "nanda",
+        "a2a",
+        "zero-dependency"
+      ],
+      "sample_queries": [
+        "Verify municipal grid carbon intensity (gCO2/kWh) and AQI compliance for District 4 solar microgrid.",
+        "Demonstrate that the blind relay cannot decrypt the X25519 + XSalsa20-Poly1305 envelope.",
+        "Inject a 1-byte MITM tamper and recompute the public SHA-256 hash to prove Poly1305 rejects forgery.",
+        "Audit the 4-link FIPS SHA-256 task receipt chain for post-hoc modifications."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No cross-origin partner calls occur without explicit visitor action. Cross-tab interop runs locally over same-origin BroadcastChannel with automatic apiKey and sly_data stripping."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "agentic_web_mesh",
+    "front_man": "discovery_broker",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#38bdf8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "agentic_web_mesh",
+        "front_man": "discovery_broker",
+        "aliases": [
+          "agentic_web_mesh",
+          "discovery_broker"
+        ],
+        "url": "agentic_web_mesh"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
   "endpoints": {
     "static": "https://aideafuture.github.io/agentic-web-mesh/",
+    "networkDefinition": "https://aideafuture.github.io/agentic-web-mesh/agentic_web_mesh.network.json",
+    "links": "https://aideafuture.github.io/agentic-web-mesh/links.json",
+    "agentMcp": "https://aideafuture.github.io/agentic-web-mesh/agent-mcp.json",
+    "nsdeploy": "https://aideafuture.github.io/agentic-web-mesh/.well-known/nsdeploy.json",
     "agentCard": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json",
     "agentDirectory": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json",
     "broadcastChannel": "broadcast://agentic-web-mesh-v1"
   },
   "supportedInterfaces": [
-    { "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json", "protocolBinding": "A2A-JSON-1.0" },
-    { "url": "broadcast://agentic-web-mesh-v1", "protocolBinding": "BroadcastChannel+X25519-E2EE" }
+    {
+      "url": "https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json",
+      "protocolBinding": "A2A-JSON-1.0"
+    },
+    {
+      "url": "https://aideafuture.github.io/agentic-web-mesh/agentic_web_mesh.network.json",
+      "protocolBinding": "WWAW-MVP-0.3-NeuroSAN-JSON"
+    },
+    {
+      "url": "broadcast://agentic-web-mesh-v1",
+      "protocolBinding": "BroadcastChannel+X25519-E2EE"
+    }
   ],
   "capabilities": {
     "streaming": false,
@@ -51,12 +135,23 @@
       "did:web:aideafuture.github.io:agentic-web-mesh:e2ee-relay",
       "did:web:aideafuture.github.io:agentic-web-mesh:settlement-auditor"
     ],
-    "transportLayers": ["BroadcastChannel (live cross-tab)", "In-page deterministic mesh simulator"],
-    "interoperabilityTarget": "MIT NANDA AgentFacts / Google A2A v1.0 / Open Agentic Web"
+    "transportLayers": [
+      "BroadcastChannel (live cross-tab)",
+      "In-page deterministic mesh runner"
+    ],
+    "interoperabilityTarget": "WWAW MVP Profile 0.3 / MIT NANDA AgentFacts / Google A2A v1.0"
   },
   "agentFacts": {
     "agentId": "did:web:aideafuture.github.io:agentic-web-mesh",
     "role": "mesh-network",
+    "specCompatibility": [
+      "WWAW-MVP-0.3",
+      "A2A-v1.0",
+      "MIT-NANDA-AgentFacts",
+      "RFC-7748",
+      "RFC-8439",
+      "FIPS-180-4"
+    ],
     "certification": {
       "level": "open-source-self-attested",
       "license": "MIT",
