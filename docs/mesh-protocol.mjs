@@ -795,6 +795,62 @@ export function tamperEnvelopeOneByte(envelope, { target = "ct", byteIndex = 12,
   return copy;
 }
 
+const SENSITIVE_CONTEXT_KEYS = new Set([
+  "apikey",
+  "api_key",
+  "authorization",
+  "authtoken",
+  "auth_token",
+  "accesstoken",
+  "access_token",
+  "bearer",
+  "otarikey",
+  "otari_key",
+  "password",
+  "privatekey",
+  "private_key",
+  "secret",
+  "secretkey",
+  "secret_key",
+  "slydata",
+  "sly_data",
+]);
+
+/**
+ * Strips sensitive visitor context (`apiKey`, `sly_data`, tokens, secrets) before any
+ * payload crosses an inter-agent relay or cross-tab peer boundary.
+ * @param {unknown} value
+ * @returns {{ sanitized: unknown, strippedKeys: string[] }}
+ */
+export function sanitizePeerPayload(value) {
+  const stripped = new Set();
+  const seen = new WeakSet();
+
+  const walk = (node) => {
+    if (node === null || typeof node !== "object") return node;
+    if (seen.has(node)) return "[Circular]";
+    seen.add(node);
+
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item));
+    }
+    const clean = {};
+    for (const [k, v] of Object.entries(node)) {
+      if (SENSITIVE_CONTEXT_KEYS.has(k.toLowerCase())) {
+        stripped.add(k);
+        continue;
+      }
+      clean[k] = walk(v);
+    }
+    return clean;
+  };
+
+  return {
+    sanitized: walk(value),
+    strippedKeys: Array.from(stripped),
+  };
+}
+
 /* ========================================================================= */
 /* 5. SHA-256 Chained Task Receipts                                          */
 /* ========================================================================= */
@@ -882,10 +938,11 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   submitted: ["discovered", "rejected", "failed"],
   discovered: ["negotiating", "rejected", "failed"],
   negotiating: ["encrypted", "rejected", "failed"],
-  encrypted: ["working", "tamper_blocked", "rejected", "failed"],
+  encrypted: ["working", "delegated_remote", "tamper_blocked", "rejected", "failed"],
   working: ["attested", "tamper_blocked", "failed"],
   attested: ["completed", "tamper_blocked", "failed"],
   completed: [],
+  delegated_remote: [],
   rejected: [],
   tamper_blocked: [],
   failed: [],
@@ -1000,6 +1057,9 @@ export function runMeshCollaboration({
   requiredSkills = ["climate", "verification"],
   tamperMode = false,
   tamperTarget = "ct",
+  workerKeypairs = {},
+  extraContext = null,
+  llmResult = null,
   onEvent = null,
 } = {}) {
   const { nodes, registry } = mesh;
@@ -1013,6 +1073,16 @@ export function runMeshCollaboration({
     if (typeof onEvent === "function") onEvent(record);
   };
 
+  // Build authoritative id -> keypair map for all nodes whose private keys this runtime holds.
+  const localKeypairById = new Map(Object.values(nodes).map((n) => [n.id, n.keypair]));
+  if (workerKeypairs && typeof workerKeypairs === "object") {
+    for (const [id, kp] of Object.entries(workerKeypairs)) {
+      if (kp && isValidX25519PublicKeyB64(kp.publicKeyB64) && isValidX25519SecretKeyB64(kp.secretKeyB64)) {
+        localKeypairById.set(id, kp);
+      }
+    }
+  }
+
   // Step 1: Discovery & Routing via Broker
   const ranked = registry.route({ skills: requiredSkills, requireE2ee: true });
   if (ranked.length === 0) {
@@ -1020,6 +1090,7 @@ export function runMeshCollaboration({
     return { ok: false, taskId, state: sm.state, history: sm.history, events, receipts, error: "No matching agent" };
   }
   const selectedWorker = ranked[0].agent;
+  const workerKeypair = localKeypairById.get(selectedWorker.normalized.id) || null;
   sm.transition("discovered", `Routed to ${selectedWorker.normalized.name} (score=${ranked[0].score})`);
   emit({ phase: "discover", from: "broker", to: "verifier", title: "NANDA/A2A Discovery & Routing", detail: `Selected ${selectedWorker.normalized.name} with trust=${selectedWorker.normalized.trustScore}, p95=${selectedWorker.normalized.p95LatencyMs}ms, routingScore=${ranked[0].score}` });
 
@@ -1042,13 +1113,20 @@ export function runMeshCollaboration({
   sm.transition("negotiating", `Verified X25519 key fingerprint ${selectedWorker.normalized.keyFingerprint}`);
   emit({ phase: "negotiate", from: "broker", to: "relay", title: "Key Exchange & Capability Handshake", detail: `Pinned peer X25519 fingerprint ${selectedWorker.normalized.keyFingerprint}; negotiated cipher ${MESH_CIPHER}` });
 
-  // Step 3: Seal X25519 + XSalsa20-Poly1305 Envelope
-  const requestPayload = {
+  // Step 3: Strip sensitive visitor context (apiKey / sly_data) & seal X25519 + XSalsa20-Poly1305 Envelope
+  const rawRequestPayload = {
     prompt: taskPrompt,
     requiredSkills,
     datasetRef: "open-civic-grid-2026-12",
     privacyClass: "confidential-civic-telemetry",
     nonceTag: bytesToHex(randomBytes(4)),
+    ...(extraContext && typeof extraContext === "object" ? extraContext : {}),
+  };
+  const { sanitized: requestPayload, strippedKeys } = sanitizePeerPayload(rawRequestPayload);
+  const privacyAudit = {
+    strippedKeys,
+    apiKeyForwarded: false,
+    slyDataForwarded: false,
   };
   const sealedRequest = sealEnvelope({
     taskId,
@@ -1060,7 +1138,13 @@ export function runMeshCollaboration({
     recipientPubB64: selectedWorker.normalized.publicKey,
   });
   sm.transition("encrypted", `Sealed envelope ${sealedRequest.envelopeHash.slice(0, 16)}…`);
-  emit({ phase: "encrypt", from: "broker", to: "relay", title: "X25519 + XSalsa20-Poly1305 Sealed", detail: `Fresh 192-bit nonce, payloadDigest=${sealedRequest.payloadDigest.slice(0, 16)}…, ctBytes=${base64ToBytes(sealedRequest.ct).length}` });
+  emit({
+    phase: "encrypt",
+    from: "broker",
+    to: "relay",
+    title: "X25519 + XSalsa20-Poly1305 Sealed",
+    detail: `Fresh 192-bit nonce, payloadDigest=${sealedRequest.payloadDigest.slice(0, 16)}…, ctBytes=${base64ToBytes(sealedRequest.ct).length}${strippedKeys.length ? ` · stripped [${strippedKeys.join(", ")}]` : ""}`,
+  });
 
   // Step 4: Blind Relay forwarding (explicit zero-knowledge check!)
   const relayDecryptAttempt = openEnvelope(sealedRequest, nodes.relay.keypair);
@@ -1094,8 +1178,55 @@ export function runMeshCollaboration({
   receipts.push(r2);
   prevHash = r2.receiptHash;
 
-  // Step 5: Verifier decrypts & verifies Poly1305 MAC + SHA-256 digest
-  const workerKeypair = nodes.verifier.id === selectedWorker.normalized.id ? nodes.verifier.keypair : nodes.verifier.keypair;
+  // External custom worker without a local secret key: never pretend to decrypt using nodes.verifier.keypair!
+  if (!workerKeypair) {
+    sm.transition("delegated_remote", `Sealed for external peer ${selectedWorker.normalized.id}; awaiting remote decryption`);
+    const rRemote = createTaskReceipt({
+      step: 3,
+      taskId,
+      fromId: nodes.relay.id,
+      toId: selectedWorker.normalized.id,
+      skillId: selectedWorker.normalized.skillIds[0] || "remote-delegation",
+      status: tamperMode ? "delegated_tampered_pending_peer_mac" : "delegated_remote",
+      envelopeHash: transitEnvelope.envelopeHash,
+      payloadDigest: transitEnvelope.payloadDigest,
+      latencyMs: 18,
+      prevReceiptHash: prevHash,
+    });
+    receipts.push(rRemote);
+    emit({
+      phase: "delegated",
+      from: "relay",
+      to: "verifier",
+      title: `Routed & Sealed for External Peer (${selectedWorker.normalized.name})`,
+      detail: `Selected external agent key fp:${selectedWorker.normalized.keyFingerprint}. Local tab does not hold its X25519 private key, so decryption is honestly delegated to the remote peer${tamperMode ? " (where Poly1305 MAC will reject the forged byte)" : ""}.`,
+    });
+    return {
+      ok: true,
+      delegated: true,
+      blocked: false,
+      taskId,
+      state: sm.state,
+      selectedWorker: selectedWorker.normalized,
+      history: sm.history,
+      routing: ranked,
+      privacyAudit,
+      relayDecryptAttempt,
+      sealedRequest,
+      transitEnvelope,
+      openResult: {
+        ok: true,
+        delegated: true,
+        reason: "external_peer_holds_private_key",
+        workerFingerprint: selectedWorker.normalized.keyFingerprint,
+      },
+      events,
+      receipts,
+      chainCheck: verifyReceiptChain(receipts),
+    };
+  }
+
+  // Step 5: Selected worker decrypts using ITS OWN keypair & verifies Poly1305 MAC + SHA-256 digest
   const openedReq = openEnvelope(transitEnvelope, workerKeypair, {
     expectedSenderPubB64: nodes.broker.keypair.publicKeyB64,
   });
@@ -1118,11 +1249,14 @@ export function runMeshCollaboration({
     emit({ phase: "blocked", from: "verifier", to: "auditor", title: "Cryptographic Defense Triggered!", detail: `REJECTED at stage '${openedReq.stage}' (${openedReq.reason}): ${openedReq.error}`, blocked: true });
     return {
       ok: false,
+      delegated: false,
       blocked: true,
       taskId,
       state: sm.state,
+      selectedWorker: selectedWorker.normalized,
       history: sm.history,
       routing: ranked,
+      privacyAudit,
       relayDecryptAttempt,
       sealedRequest,
       transitEnvelope,
@@ -1134,15 +1268,23 @@ export function runMeshCollaboration({
   }
 
   sm.transition("working", "Worker decrypted payload and executed civic/climate verification");
-  const verificationResult = {
-    verdict: "COMPLIANT",
-    district: "District 4 Microgrid",
-    aqiPm25: 18.4,
-    gridCarbonIntensityGPerKwh: 142,
-    renewableSharePct: 76.8,
-    verifiedSourceDigest: sha256Hex(canonicalJson(openedReq.payload)),
-    workerFingerprint: selectedWorker.normalized.keyFingerprint,
-  };
+  const verificationResult = llmResult && typeof llmResult === "object"
+    ? {
+        ...llmResult,
+        telemetrySource: llmResult.telemetrySource || "byok-llm",
+        verifiedSourceDigest: sha256Hex(canonicalJson(openedReq.payload)),
+        workerFingerprint: workerKeypair.keyFingerprint,
+      }
+    : {
+        verdict: "COMPLIANT",
+        district: "District 4 Microgrid",
+        aqiPm25: 18.4,
+        gridCarbonIntensityGPerKwh: 142,
+        renewableSharePct: 76.8,
+        telemetrySource: "deterministic-sample-fixture",
+        verifiedSourceDigest: sha256Hex(canonicalJson(openedReq.payload)),
+        workerFingerprint: workerKeypair.keyFingerprint,
+      };
 
   const sealedResponse = sealEnvelope({
     taskId,
@@ -1150,18 +1292,24 @@ export function runMeshCollaboration({
     fromId: selectedWorker.normalized.id,
     toId: nodes.auditor.id,
     payload: verificationResult,
-    senderKeypair: nodes.verifier.keypair,
+    senderKeypair: workerKeypair,
     recipientPubB64: nodes.auditor.keypair.publicKeyB64,
   });
 
-  emit({ phase: "work", from: "verifier", to: "auditor", title: "Task Executed & Response Re-Encrypted", detail: `MAC=${openedReq.verified.mac}, SHA-256=${openedReq.verified.payloadDigest}. Verdict: ${verificationResult.verdict} (${verificationResult.gridCarbonIntensityGPerKwh} gCO2/kWh)` });
+  emit({
+    phase: "work",
+    from: "verifier",
+    to: "auditor",
+    title: "Task Executed & Response Re-Encrypted",
+    detail: `MAC=${openedReq.verified.mac}, SHA-256=${openedReq.verified.payloadDigest}, source=${verificationResult.telemetrySource}. Verdict: ${verificationResult.verdict ?? "COMPLETED"}${verificationResult.gridCarbonIntensityGPerKwh !== undefined ? ` (${verificationResult.gridCarbonIntensityGPerKwh} gCO2/kWh)` : ""}`,
+  });
 
   const r3 = createTaskReceipt({
     step: 3,
     taskId,
     fromId: selectedWorker.normalized.id,
     toId: nodes.auditor.id,
-    skillId: "climate-verification",
+    skillId: selectedWorker.normalized.skillIds[0] || "climate-verification",
     status: "worked_verified",
     envelopeHash: sealedResponse.envelopeHash,
     payloadDigest: sealedResponse.payloadDigest,
@@ -1171,13 +1319,13 @@ export function runMeshCollaboration({
   receipts.push(r3);
   prevHash = r3.receiptHash;
 
-  // Step 6: Settlement Auditor opens response & attests full receipt chain
+  // Step 6: Settlement Auditor opens response using the routed worker's pinned public key
   const openedResp = openEnvelope(sealedResponse, nodes.auditor.keypair, {
-    expectedSenderPubB64: nodes.verifier.keypair.publicKeyB64,
+    expectedSenderPubB64: workerKeypair.publicKeyB64,
   });
   if (!openedResp.ok) {
     sm.transition("failed", openedResp.error);
-    return { ok: false, taskId, state: sm.state, history: sm.history, events, receipts, error: openedResp.error };
+    return { ok: false, taskId, state: sm.state, history: sm.history, privacyAudit, events, receipts, error: openedResp.error };
   }
   sm.transition("attested", `Auditor verified payload ${openedResp.verified.payloadDigest}`);
 
@@ -1197,7 +1345,7 @@ export function runMeshCollaboration({
   const chainCheck = verifyReceiptChain(receipts);
   if (!chainCheck.ok) {
     sm.transition("failed", `Receipt chain invalid at ${chainCheck.failedAt}`);
-    return { ok: false, taskId, state: sm.state, history: sm.history, events, receipts, chainCheck };
+    return { ok: false, taskId, state: sm.state, history: sm.history, privacyAudit, events, receipts, chainCheck };
   }
 
   sm.transition("completed", `Chain length=${chainCheck.length}, tip=${chainCheck.tipHash.slice(0, 16)}…`);
@@ -1205,11 +1353,14 @@ export function runMeshCollaboration({
 
   return {
     ok: true,
+    delegated: false,
     blocked: false,
     taskId,
     state: sm.state,
+    selectedWorker: selectedWorker.normalized,
     history: sm.history,
     routing: ranked,
+    privacyAudit,
     relayDecryptAttempt,
     sealedRequest,
     transitEnvelope,
@@ -1291,17 +1442,18 @@ export class BroadcastChannelTransport {
     if (!peer || !peer.normalized.publicKey) {
       throw new Error(`Peer '${peerId}' not discovered or missing X25519 public key`);
     }
+    const { sanitized, strippedKeys } = sanitizePeerPayload(payload);
     const envelope = sealEnvelope({
       taskId,
       messageType: "TAB_TASK_REQUEST",
       fromId: this.identity.id,
       toId: peerId,
-      payload,
+      payload: sanitized,
       senderKeypair: this.identity.keypair,
       recipientPubB64: peer.normalized.publicKey,
     });
     this._post({ kind: "E2EE_TASK_REQUEST", fromId: this.identity.id, toId: peerId, envelope });
-    this._emit({ type: "sent_task", peerId, taskId, envelope });
+    this._emit({ type: "sent_task", peerId, taskId, envelope, strippedKeys });
     return envelope;
   }
 
