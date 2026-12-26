@@ -4,10 +4,12 @@
 
 Built for the **Open Agentic Web Challenge** (Cognizant × Mozilla Otari × MIT NANDA × AWS — Devpost, deadline Jan 11, 2027).
 
-- **Live GitHub Pages Demo:** `https://aideafuture.github.io/agentic-web-mesh/` *(once GitHub Pages is enabled on `docs/`)*
-- **A2A v1.0 Primary Agent Card:** `https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json`
-- **A2A v1.0 Multi-Agent Directory:** `https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json`
-- **Full Mesh & MIT NANDA Manifest:** `https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json`
+- **Live GitHub Pages Demo:** `https://aideafuture.github.io/agentic-web-mesh/`
+- **WWAW MVP Profile 0.3 Manifest:** `https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json`
+- **Neuro SAN JSON Network Definition:** `https://aideafuture.github.io/agentic-web-mesh/agentic_web_mesh.network.json`
+- **Peer Link Map & MCP Descriptor:** `https://aideafuture.github.io/agentic-web-mesh/links.json` · `https://aideafuture.github.io/agentic-web-mesh/agent-mcp.json`
+- **nsDeploy Well-Known Discovery:** `https://aideafuture.github.io/agentic-web-mesh/.well-known/nsdeploy.json` · `https://aideafuture.github.io/agentic-web-mesh/.well-known/nsdeploy-agent.json`
+- **A2A v1.0 Primary Agent Card & Directory:** `https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json` · `https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json`
 - **License:** MIT
 
 ---
@@ -76,6 +78,20 @@ agentic-web-mesh/
 
 ---
 
+## Real-World Scenario: Trustless Multi-Party Verification
+
+Imagine independent community solar microgrids, municipal air-quality stations, or regional supply-chain partners that need autonomous agents to exchange audit requests **without trusting a shared SaaS relay server, without running custom backends, and without leaking visitor API keys or private sensor credentials (`sly_data`)**.
+
+Each site simply publishes static JSON manifests on HTTPS hosting, embeds two zero-dependency ES modules (`mesh-protocol.mjs` + `nacl_box_zero_dep.mjs`), and executes encrypted, hash-chained verification right inside the visitor's browser.
+
+### Reuse in 2 Lines of Pure ESM
+
+```js
+import { createDefaultMeshNetwork, runMeshCollaboration, sanitizePeerPayload } from "./mesh-protocol.mjs";
+const run = runMeshCollaboration({ mesh: createDefaultMeshNetwork(), extraContext: { apiKey: "sk-never-sent", sly_data: { private: true } } });
+// run.ok === true, run.relayDecryptAttempt.ok === false, run.privacyAudit.strippedKeys === ["apiKey", "sly_data"]
+```
+
 ## Quick Start (Zero `npm install` Needed!)
 
 Requires **Node.js >= 20** (tested on Node 22/24/26).
@@ -84,10 +100,10 @@ Requires **Node.js >= 20** (tested on Node 22/24/26).
 # 1. Syntax check all ESM modules
 npm run check
 
-# 2. Validate shipped A2A v1.0 + MIT NANDA JSON manifests
+# 2. Validate WWAW MVP Profile 0.3 (M1, M3–M5, L1, N1/N3–N8) + A2A v1.0 + MIT NANDA manifests
 npm run validate:manifests
 
-# 3. Run all 15 unit & integration tests
+# 3. Run all 19 unit & integration tests
 npm test
 ```
 
@@ -96,19 +112,15 @@ npm test
 ```bash
 # Any static file server (example using Python built-in server)
 python -m http.server 8080 --directory docs
-# Open http://localhost:8080/ in TWO browser tabs to test live BroadcastChannel discovery!
+# Open http://localhost:8080/ in TWO browser tabs (same profile) to test live BroadcastChannel discovery!
 ```
 
-### Enable GitHub Pages Deployment
+### Live Endpoints (GitHub Pages `/docs`)
 
-1. Push this repository to `https://github.com/aideafuture/agentic-web-mesh`.
-2. Open **Settings → Pages → Build and deployment**.
-3. Set Source to **Deploy from a branch**, Branch **`main`**, Folder **`/docs`**, click **Save**.
-4. Verify live endpoints:
-   - `https://aideafuture.github.io/agentic-web-mesh/`
-   - `https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json`
-   - `https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json`
-   - `https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json`
+- Interactive Console: `https://aideafuture.github.io/agentic-web-mesh/`
+- Primary A2A v1.0 Agent Card: `https://aideafuture.github.io/agentic-web-mesh/.well-known/agent-card.json`
+- 4-Node Agent Directory: `https://aideafuture.github.io/agentic-web-mesh/.well-known/agents.json`
+- Full Network Manifest: `https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json`
 
 ---
 
