@@ -4,6 +4,7 @@ import {
   createAgentIdentity,
   createDefaultMeshNetwork,
   runMeshCollaboration,
+  sanitizePeerPayload,
   validateAgentManifest,
   verifyReceiptChain,
 } from "./mesh-protocol.mjs";
@@ -81,8 +82,16 @@ function switchSubtab(targetId) {
 qsa(".stab").forEach((b) => b.addEventListener("click", () => switchSubtab(b.dataset.stab)));
 
 /* ==================== NODE INSPECTOR ==================== */
+function syncNodeSelection(key) {
+  qsa(".mesh-node").forEach((n) => {
+    const id = n.dataset.node || n.dataset.peer;
+    n.classList.toggle("selected", id === key);
+  });
+}
+
 function renderNodeInspector(key) {
   selectedNodeKey = key;
+  syncNodeSelection(key);
   const local = mesh.nodes[key];
   const entry = local ? mesh.registry.get(local.id) : livePeers.get(key);
   if (!entry) return;
@@ -105,22 +114,105 @@ function renderNodeInspector(key) {
 }
 
 qsa(".mesh-node").forEach((g) => {
-  g.addEventListener("click", () => {
-    qsa(".mesh-node").forEach((n) => n.classList.remove("selected"));
-    g.classList.add("selected");
-    renderNodeInspector(g.dataset.node);
-  });
+  g.addEventListener("click", () => renderNodeInspector(g.dataset.node));
 });
 renderNodeInspector("broker");
 
 /* ==================== KPI & VISUAL PULSE ==================== */
 function updateKpis() {
-  const peerCount = livePeers.size;
-  $("kpiAgents").textContent = String(4 + peerCount);
-  $("kpiPeersSub").textContent = `4 local + ${peerCount} live peer tab${peerCount === 1 ? "" : "s"}`;
+  const peerValues = Array.from(livePeers.values());
+  const liveTabCount = peerValues.filter((p) => p.transport === "broadcast-channel").length;
+  const importedCount = peerValues.length - liveTabCount;
+  $("kpiAgents").textContent = String(4 + peerValues.length);
+  $("kpiPeersSub").textContent = importedCount > 0
+    ? `4 local + ${liveTabCount} live tab${liveTabCount === 1 ? "" : "s"} + ${importedCount} imported`
+    : `4 local + ${liveTabCount} live peer tab${liveTabCount === 1 ? "" : "s"}`;
   $("kpiVerified").textContent = String(verifiedRuns);
   $("kpiBlocked").textContent = String(blockedRuns);
 }
+
+/* ==================== OPTIONAL BYOK / OTARI LLM ==================== */
+function updateByokBadge() {
+  const enabled = Boolean($("chkEnableByok").checked && $("byokEndpoint").value.trim() && $("byokApiKey").value.trim());
+  const badge = $("byokModeBadge");
+  if (enabled) {
+    badge.className = "badge badge-emerald";
+    badge.textContent = "Mode: BYOK Live LLM";
+  } else if ($("chkEnableByok").checked) {
+    badge.className = "badge badge-amber";
+    badge.textContent = "Mode: Offline Fallback (set URL + key)";
+  } else {
+    badge.className = "badge badge-cyan";
+    badge.textContent = "Mode: Offline Fixture";
+  }
+}
+["chkEnableByok", "byokEndpoint", "byokApiKey"].forEach((id) => {
+  $(id).addEventListener("input", updateByokBadge);
+  $(id).addEventListener("change", updateByokBadge);
+});
+
+async function maybeCallByokLlm(prompt) {
+  if (!$("chkEnableByok").checked) return null;
+  const endpoint = $("byokEndpoint").value.trim();
+  const apiKey = $("byokApiKey").value.trim();
+  const model = $("byokModel").value.trim() || "gpt-4o-mini";
+  if (!endpoint || !apiKey) return null;
+  try {
+    const parsedUrl = new URL(endpoint);
+    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+      throw new Error("Endpoint must be http(s)");
+    }
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        messages: [
+          {
+            role: "system",
+            content: "You are an Open Agentic Web civic verification agent. Respond concisely with JSON keys: verdict, summary, recommendations (array of strings).",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    const content = data?.choices?.[0]?.message?.content || "";
+    try {
+      const parsed = JSON.parse(content);
+      return { ...parsed, telemetrySource: "byok-llm", model };
+    } catch {
+      return { verdict: "LLM_REVIEWED", summary: content.slice(0, 600), telemetrySource: "byok-llm", model };
+    }
+  } catch (err) {
+    toast(`BYOK endpoint unavailable (${err.message}); using deterministic fixture.`);
+    return null;
+  }
+}
+
+$("btnTestPrivacyStrip").addEventListener("click", () => {
+  const sample = {
+    prompt: $("taskPromptInput").value.trim() || "Verify microgrid carbon intensity.",
+    apiKey: "sk-demo-never-forward-0000",
+    sly_data: { secretSensorToken: "do-not-share" },
+  };
+  const { sanitized, strippedKeys } = sanitizePeerPayload(sample);
+  $("privacyAuditBadge").className = "badge badge-emerald";
+  $("privacyAuditBadge").textContent = `Stripped [${strippedKeys.join(", ")}] — 0 leaked`;
+  switchSubtab("sp-crypto");
+  appendTimeline("eventTimeline", {
+    title: "Zero-Leak Context Stripping Verified",
+    tag: "PRIVACY OK",
+    detail: `Removed sensitive keys [${strippedKeys.join(", ")}] before transit. Retained payload keys: [${Object.keys(sanitized).join(", ")}].`,
+    cls: "ev-complete",
+  });
+  toast(`Privacy boundary verified: stripped [${strippedKeys.join(", ")}]`);
+});
 
 function resetEdgeVisuals() {
   ["edge-broker-relay", "edge-relay-verifier", "edge-verifier-auditor", "edge-auditor-broker"].forEach((id) => {
@@ -142,6 +234,7 @@ function renderReceipts(receipts, check = null) {
   currentReceipts = receipts.map((r) => ({ ...r }));
   const tbody = $("receiptTableBody");
   $("btnTamperReceipt").disabled = receipts.length < 2;
+  $("btnTamperReceipt").textContent = "Tamper Receipt #2";
   if (!receipts.length) return;
 
   const verify = check || verifyReceiptChain(currentReceipts);
@@ -170,13 +263,23 @@ function renderReceipts(receipts, check = null) {
 }
 
 /* ==================== RUN 4-NODE E2EE COLLABORATION ==================== */
-function executeCollaboration(tamperMode = false) {
+async function executeCollaboration(tamperMode = false) {
   switchSubtab("sp-crypto");
   resetEdgeVisuals();
   const prompt = $("taskPromptInput").value.trim() || "Verify civic carbon intensity compliance.";
   $("eventTimeline").innerHTML = "";
   $("btnRunCollab").disabled = true;
   $("btnRunTamper").disabled = true;
+  $("btnTamperReceipt").disabled = true;
+  $("btnTamperReceipt").textContent = "Tamper Receipt #2";
+
+  const extraContext = $("chkInjectPrivacyTest").checked
+    ? {
+        apiKey: $("byokApiKey").value.trim() || "sk-synthetic-demo-blocked",
+        sly_data: { internalNote: "never-forwarded-to-peer" },
+      }
+    : null;
+  const llmResult = tamperMode ? null : await maybeCallByokLlm(prompt);
 
   const result = runMeshCollaboration({
     mesh,
@@ -184,7 +287,14 @@ function executeCollaboration(tamperMode = false) {
     requiredSkills: ["climate", "verification"],
     tamperMode,
     tamperTarget: "ct",
+    extraContext,
+    llmResult,
   });
+
+  if (result.privacyAudit?.strippedKeys?.length) {
+    $("privacyAuditBadge").className = "badge badge-emerald";
+    $("privacyAuditBadge").textContent = `Stripped [${result.privacyAudit.strippedKeys.join(", ")}] — 0 leaked`;
+  }
 
   // Animated step-by-step playback
   const steps = result.events;
@@ -192,7 +302,7 @@ function executeCollaboration(tamperMode = false) {
     setTimeout(() => {
       const cls = ev.phase === "tamper" ? "ev-tamper"
         : ev.phase === "blocked" ? "ev-blocked"
-          : (ev.phase === "complete" || ev.phase === "work") ? "ev-complete" : "";
+          : (ev.phase === "complete" || ev.phase === "work" || ev.phase === "delegated") ? "ev-complete" : "";
       appendTimeline("eventTimeline", { title: ev.title, tag: ev.phase.toUpperCase(), detail: ev.detail, cls });
 
       if (ev.phase === "discover") {
@@ -201,6 +311,10 @@ function executeCollaboration(tamperMode = false) {
       } else if (ev.phase === "relay") {
         document.querySelector('[data-node="relay"]').classList.add("active");
         $("edge-relay-verifier").classList.add("hot");
+      } else if (ev.phase === "delegated") {
+        document.querySelector('[data-node="relay"]').classList.add("active");
+        $("edge-relay-verifier").classList.add("ok");
+        $("relayEdgeLabel").textContent = "sealed -> remote";
       } else if (ev.phase === "tamper") {
         document.querySelector('[data-node="relay"]').classList.add("tamper");
         $("edge-relay-verifier").classList.add("tamper");
@@ -220,14 +334,28 @@ function executeCollaboration(tamperMode = false) {
         $("btnRunCollab").disabled = false;
         $("btnRunTamper").disabled = false;
         const env = result.transitEnvelope || result.sealedRequest;
+        if (result.relayDecryptAttempt && result.relayDecryptAttempt.ok === false) {
+          $("kpiRelayOpaque").textContent = "VERIFIED";
+          $("kpiRelayOpaque").style.color = "var(--amber)";
+          $("kpiRelaySub").textContent = `Last probe rejected (${result.relayDecryptAttempt.reason})`;
+        }
         $("proofCipher").textContent =
           `relayDecrypt.ok = ${result.relayDecryptAttempt.ok} (${result.relayDecryptAttempt.reason})\n` +
+          `strippedKeys = [${(result.privacyAudit?.strippedKeys || []).join(", ")}]\n` +
           `alg = ${env.alg}\n` +
           `nonce = ${env.nonce.slice(0, 22)}…\n` +
           `ct = ${env.ct.slice(0, 64)}…\n` +
           `envelopeHash = ${env.envelopeHash.slice(0, 28)}…`;
 
-        if (result.ok) {
+        if (result.delegated) {
+          $("runStateBadge").className = "badge badge-cyan";
+          $("runStateBadge").textContent = `state: ${result.state}`;
+          $("proofPlain").textContent =
+            `Delegated to external agent: ${result.selectedWorker?.name || "custom peer"}\n` +
+            `Recipient X25519 fp: ${result.openResult.workerFingerprint}\n` +
+            `Note: This tab does not possess the remote peer's private key, so the sealed envelope awaits decryption on the remote host${tamperMode ? " (where Poly1305 MAC will reject the forged byte)." : "."}`;
+          toast(`Sealed envelope delegated to external peer '${result.selectedWorker?.name}'`);
+        } else if (result.ok) {
           verifiedRuns++;
           $("runStateBadge").className = "badge badge-emerald";
           $("runStateBadge").textContent = `state: ${result.state}`;
@@ -259,10 +387,12 @@ $("btnRunCollab").addEventListener("click", () => executeCollaboration(false));
 $("btnRunTamper").addEventListener("click", () => executeCollaboration(true));
 
 $("btnTamperReceipt").addEventListener("click", () => {
-  if (currentReceipts.length < 2) return;
+  if (currentReceipts.length < 2 || $("btnTamperReceipt").disabled) return;
   currentReceipts[1].latencyMs += 999; // alter single field post-hoc
   const broken = verifyReceiptChain(currentReceipts);
   renderReceipts(currentReceipts, broken);
+  $("btnTamperReceipt").disabled = true;
+  $("btnTamperReceipt").textContent = "Receipt #2 Tampered";
   toast(`Post-hoc tamper detected at Receipt #${broken.failedAt + 1} (${broken.reason})`);
 });
 
@@ -286,21 +416,42 @@ function renderPeersOnSvgAndList() {
   }
 
   if (!selectedPeerId || !livePeers.has(selectedPeerId)) selectedPeerId = peers[0].normalized.id;
-  $("btnSendPeerTask").disabled = false;
 
-  // Render up to 3 peer tabs across bottom strip of SVG
+  const selectedEntry = livePeers.get(selectedPeerId);
+  const canSendE2ee = Boolean(
+    selectedEntry &&
+    selectedEntry.transport === "broadcast-channel" &&
+    selectedEntry.normalized.e2eeEnabled,
+  );
+  $("btnSendPeerTask").disabled = !canSendE2ee;
+  $("peerSendHint").textContent = canSendE2ee
+    ? `Ready to send X25519 E2EE task to live tab '${selectedEntry.normalized.name}'.`
+    : selectedEntry?.transport === "custom-import"
+      ? "Imported static manifest cannot receive BroadcastChannel tasks (no active peer tab)."
+      : !selectedEntry?.normalized.e2eeEnabled
+        ? "Selected peer manifest is missing an X25519 publicKey."
+        : "";
+
+  // Render up to 3 peers across bottom strip of SVG, plus overflow indicator if > 3.
+  const overflow = Math.max(0, peers.length - 3);
   nodesLayer.innerHTML = peers.slice(0, 3).map((p, i) => {
     const x = 35 + i * 245;
     const y = 308;
     const label = p.normalized.name.slice(0, 22);
+    const kindLabel = p.transport === "broadcast-channel" ? "LIVE TAB" : "IMPORTED";
+    const fpText = p.normalized.keyFingerprint ? `fp:${p.normalized.keyFingerprint.slice(0, 8)}` : "no key";
+    const selCls = selectedNodeKey === p.normalized.id ? " selected" : "";
+    const ledColor = p.transport === "broadcast-channel" ? "#10b981" : "#38bdf8";
     return `
-      <g class="mesh-node peer" data-peer="${escapeHtml(p.normalized.id)}" transform="translate(${x},${y})">
+      <g class="mesh-node peer${selCls}" data-peer="${escapeHtml(p.normalized.id)}" transform="translate(${x},${y})">
         <rect class="nbg" width="210" height="44" rx="9"/>
-        <circle cx="192" cy="14" r="4" fill="#10b981"/>
-        <text x="12" y="17" class="n-tag">LIVE TAB · fp:${escapeHtml((p.normalized.keyFingerprint || "").slice(0, 8))}</text>
+        <circle cx="192" cy="14" r="4" fill="${ledColor}"/>
+        <text x="12" y="17" class="n-tag">${kindLabel} · ${escapeHtml(fpText)}</text>
         <text x="12" y="34" class="n-title" style="font-size:11px;">${escapeHtml(label)}</text>
       </g>`;
-  }).join("");
+  }).join("") + (overflow > 0
+    ? `<text x="735" y="302" text-anchor="end" class="n-tag">+${overflow} more in peer list</text>`
+    : "");
 
   linksLayer.innerHTML = peers.slice(0, 3).map((_, i) => {
     const px = 140 + i * 245;
@@ -313,10 +464,17 @@ function renderPeersOnSvgAndList() {
 
   listEl.innerHTML = peers.map((p) => {
     const active = p.normalized.id === selectedPeerId;
+    const isLive = p.transport === "broadcast-channel";
+    const badgeCls = isLive ? "badge-emerald" : "badge-cyan";
+    const badgeTxt = isLive ? "LIVE TAB" : "IMPORTED";
+    const fpLabel = p.normalized.keyFingerprint ? `fp: ${p.normalized.keyFingerprint}` : "no X25519 key";
     return `<div class="peer-card" style="${active ? "border-color:var(--cyan);" : ""}">
       <div>
-        <strong>${escapeHtml(p.normalized.name)}</strong>
-        <div class="mono" style="font-size:10.5px;color:var(--dim);">fp: ${escapeHtml(p.normalized.keyFingerprint)} · trust ${p.normalized.trustScore}</div>
+        <div class="row" style="gap:6px;">
+          <strong>${escapeHtml(p.normalized.name)}</strong>
+          <span class="badge ${badgeCls}" style="font-size:9.5px;padding:2px 6px;">${badgeTxt}</span>
+        </div>
+        <div class="mono" style="font-size:10.5px;color:var(--dim);">${escapeHtml(fpLabel)} · trust ${p.normalized.trustScore}</div>
       </div>
       <button class="btn btn-sm ${active ? "btn-primary" : ""}" data-selpeer="${escapeHtml(p.normalized.id)}" type="button">${active ? "Selected" : "Select"}</button>
     </div>`;
@@ -384,10 +542,31 @@ $("btnBcAnnounce").addEventListener("click", () => {
 });
 $("btnSendPeerTask").addEventListener("click", () => {
   if (!selectedPeerId) return;
+  const peer = livePeers.get(selectedPeerId);
+  if (!peer || peer.transport !== "broadcast-channel" || !peer.normalized.e2eeEnabled) {
+    toast("Selected node cannot receive live BroadcastChannel E2EE tasks.");
+    return;
+  }
   const prompt = $("peerTaskInput").value.trim() || "Verify peer telemetry";
+  const draftPayload = {
+    prompt,
+    fromTab: tabShortId,
+    ...($("chkInjectPrivacyTest").checked
+      ? { apiKey: $("byokApiKey").value.trim() || "sk-synthetic-demo-blocked", sly_data: { secret: true } }
+      : {}),
+  };
+  const { strippedKeys } = sanitizePeerPayload(draftPayload);
   try {
-    const env = transport.sendEncryptedTask(selectedPeerId, { prompt, fromTab: tabShortId });
-    appendTimeline("peerLog", { title: "Sent E2EE Task Envelope", tag: "X25519 TX", detail: `taskId=${env.taskId}, hash=${env.envelopeHash.slice(0, 14)}…` });
+    const env = transport.sendEncryptedTask(selectedPeerId, draftPayload);
+    if (strippedKeys.length) {
+      $("privacyAuditBadge").className = "badge badge-emerald";
+      $("privacyAuditBadge").textContent = `Stripped [${strippedKeys.join(", ")}] — 0 leaked`;
+    }
+    appendTimeline("peerLog", {
+      title: "Sent E2EE Task Envelope",
+      tag: "X25519 TX",
+      detail: `taskId=${env.taskId}, hash=${env.envelopeHash.slice(0, 14)}…${strippedKeys.length ? ` · stripped [${strippedKeys.join(", ")}]` : ""}`,
+    });
   } catch (err) {
     toast(err.message);
   }
@@ -396,6 +575,57 @@ window.addEventListener("beforeunload", () => transport.close());
 
 /* ==================== MANIFEST INSPECTOR & VALIDATOR ==================== */
 function renderValidationPanel(obj, label = "") {
+  // Handle WWAW MVP Profile 0.3 companion artifacts cleanly in the inspector.
+  if (label.includes("network.json") && obj && Array.isArray(obj.tools)) {
+    const names = obj.tools.map((t) => t?.name).filter(Boolean);
+    const nameSet = new Set(names);
+    const withInstr = obj.tools.filter((t) => typeof t?.instructions === "string" && t.instructions.trim()).length;
+    const missingRefs = obj.tools.flatMap((t) => (t.tools || []).filter((r) => !nameSet.has(r)));
+    const ok = nameSet.size === obj.tools.length && withInstr >= 1 && missingRefs.length === 0;
+    $("btnMountCustom").disabled = true;
+    $("manifestValidationPanel").innerHTML = `
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <strong>WWAW MVP 0.3 Network Check</strong>
+        <span class="badge ${ok ? "badge-emerald" : "badge-rose"}">${ok ? "N3–N8 PASS" : "CHECK FAILED"}</span>
+      </div>
+      <div class="mono" style="font-size:11px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;padding:9px;word-break:break-word;">
+        agents (N5): ${nameSet.size} unique [${escapeHtml(names.join(", "))}]<br/>
+        instructions (N7): ${withInstr} agent(s)<br/>
+        tool refs (N8): ${missingRefs.length === 0 ? "all resolved" : escapeHtml(missingRefs.join(", "))}<br/>
+        private context policy: ${escapeHtml(obj.metadata?.private_context_policy?.default || "deny")}
+      </div>`;
+    return { valid: ok };
+  }
+  if (label.includes("links.json") && obj && typeof obj.version === "number") {
+    const ok = obj.version === 1 && obj.networks && typeof obj.networks === "object";
+    $("btnMountCustom").disabled = true;
+    $("manifestValidationPanel").innerHTML = `
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <strong>WWAW MVP 0.3 Links Map (L1)</strong>
+        <span class="badge ${ok ? "badge-emerald" : "badge-rose"}">${ok ? "L1 PASS" : "INVALID"}</span>
+      </div>
+      <div class="mono" style="font-size:11px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;padding:9px;">
+        version: ${escapeHtml(obj.version)}<br/>
+        networks: [${escapeHtml(Object.keys(obj.networks || {}).join(", "))}]
+      </div>`;
+    return { valid: ok };
+  }
+  if (label.includes("agent-mcp.json") && obj && typeof obj.protocol === "string") {
+    $("btnMountCustom").disabled = true;
+    $("manifestValidationPanel").innerHTML = `
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <strong>nsDeploy Agent MCP Descriptor</strong>
+        <span class="badge badge-cyan">STATIC BUNDLE</span>
+      </div>
+      <div class="mono" style="font-size:11px;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;padding:9px;">
+        protocol: ${escapeHtml(obj.protocol)}<br/>
+        network: ${escapeHtml(obj.network)} · front_man: ${escapeHtml(obj.front_man)}<br/>
+        available: ${escapeHtml(String(obj.available))}<br/>
+        reason: ${escapeHtml(obj.reason || "")}
+      </div>`;
+    return { valid: true };
+  }
+
   const isArray = Array.isArray(obj);
   if (isArray) {
     const results = obj.map((item) => ({ name: item.name || "(unnamed)", res: validateAgentManifest(item) }));
@@ -475,7 +705,37 @@ async function loadManifest(path) {
     // Graceful fallback when opened directly via file:// (browser blocks relative fetch)
     const fallback = path.includes("agents.json")
       ? Object.values(mesh.nodes).map((n) => n.manifest)
-      : mesh.nodes.broker.manifest;
+      : path.includes("network.json")
+        ? {
+            metadata: { private_context_policy: { default: "deny" } },
+            tools: [
+              { name: "discovery_broker", instructions: "Front agent.", tools: ["privacy_e2ee_relay", "climate_data_verifier", "settlement_auditor"] },
+              { name: "privacy_e2ee_relay", instructions: "Blind relay.", tools: [] },
+              { name: "climate_data_verifier", instructions: "Civic auditor.", tools: [] },
+              { name: "settlement_auditor", instructions: "SHA-256 auditor.", tools: [] },
+            ],
+          }
+        : path.includes("links.json")
+          ? { version: 1, networks: { agentic_web_mesh: {} } }
+          : path.includes("agent-mcp.json")
+            ? { protocol: "nsdeploy-agent-mcp/v1", network: "agentic_web_mesh", front_man: "discovery_broker", available: false, reason: "Static bundle fallback." }
+            : path.includes("agent-manifest.json")
+              ? {
+                  brand: "Agentic Web Mesh",
+                  id: "did:web:aideafuture.github.io:agentic-web-mesh",
+                  name: "Agentic Web Mesh Network Manifest",
+                  label: "Agentic Web Mesh",
+                  version: "1.0.0",
+                  url: "https://aideafuture.github.io/agentic-web-mesh/agent-manifest.json",
+                  description: "In-memory fallback manifest for file:// preview.",
+                  networks: [{ name: "agentic_web_mesh", front_man: "discovery_broker", hocon: "./agentic_web_mesh.network.json" }],
+                  llm_router: { base_url: "https://api.otari.ai/api/v1", mock: false, byok_router: "https://api.otari.ai/api/v1" },
+                  allowed_peers: [],
+                  peer_policy: { mode: "closed", deny_origins: [] },
+                  capabilities: { e2ee: true, offlineReady: true, multiTabInterop: true, zeroBackend: true },
+                  skills: mesh.nodes.broker.manifest.skills,
+                }
+              : mesh.nodes.broker.manifest;
     $("manifestCodePre").textContent =
       `// Note: Direct fetch('${path}') unavailable (${err.message}).\n` +
       `// Showing live in-memory generated manifest (deploy via GitHub Pages / http server to fetch static JSON):\n\n` +
@@ -509,4 +769,4 @@ $("btnMountCustom").addEventListener("click", () => {
 
 /* ==================== INIT ==================== */
 updateKpis();
-loadManifest("./.well-known/agent-card.json");
+loadManifest("./agent-manifest.json");
