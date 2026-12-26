@@ -16,6 +16,7 @@ import {
   createTaskReceipt,
   openEnvelope,
   runMeshCollaboration,
+  sanitizePeerPayload,
   sealEnvelope,
   sha256Hex,
   tamperEnvelopeOneByte,
@@ -23,6 +24,7 @@ import {
   verifyReceiptChain,
   verifyTaskReceipt,
 } from "../src/mesh-protocol.mjs";
+import { validateMvpProfile03Bundle } from "../scripts/validate-manifests.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -344,6 +346,104 @@ test("14. Live BroadcastChannelTransport discovers peer, exchanges E2EE task, an
   tB.close();
   assert.equal(tA.registry.get("tab-b"), null, "Tab A should remove Tab B on GOODBYE");
   tA.close();
+});
+
+test("16. Custom high-trust worker with local keypair routes, decrypts, and rejects 1-byte MITM tamper", () => {
+  const mesh = createDefaultMeshNetwork();
+  const customWorker = createAgentIdentity({
+    id: "did:example:custom-fast-verifier",
+    name: "Custom High-Trust Verifier",
+    role: "worker",
+    description: "Overrides default verifier via trust-weighted routing.",
+    trustScore: 1.0,
+    p95LatencyMs: 1,
+    skills: [{ id: "climate-fast", name: "Fast Climate Verification", tags: ["climate", "verification"] }],
+  });
+  mesh.registry.register(customWorker.manifest, { transport: "local-mesh" });
+
+  const okRun = runMeshCollaboration({
+    mesh,
+    workerKeypairs: { [customWorker.id]: customWorker.keypair },
+    tamperMode: false,
+  });
+  assert.equal(okRun.ok, true);
+  assert.equal(okRun.delegated, false);
+  assert.equal(okRun.state, "completed");
+  assert.equal(okRun.selectedWorker.id, customWorker.id);
+  assert.equal(okRun.verificationResult.workerFingerprint, customWorker.keypair.keyFingerprint);
+  assert.equal(okRun.chainCheck.ok, true);
+
+  const tamperRun = runMeshCollaboration({
+    mesh,
+    workerKeypairs: { [customWorker.id]: customWorker.keypair },
+    tamperMode: true,
+  });
+  assert.equal(tamperRun.ok, false);
+  assert.equal(tamperRun.blocked, true);
+  assert.equal(tamperRun.state, "tamper_blocked");
+  assert.equal(tamperRun.openResult.stage, "poly1305_mac");
+});
+
+test("17. External custom worker without local private key honestly delegates instead of false tamper_blocked", () => {
+  const mesh = createDefaultMeshNetwork();
+  const remotePeer = createAgentIdentity({
+    id: "did:example:external-peer-verifier",
+    name: "Remote External Verifier",
+    role: "worker",
+    description: "Hosted externally; local tab does not hold its secret key.",
+    trustScore: 1.0,
+    p95LatencyMs: 1,
+    skills: [{ id: "remote-climate", name: "Remote Climate", tags: ["climate", "verification"] }],
+  });
+  mesh.registry.register(remotePeer.manifest, { transport: "custom-import" });
+
+  const res = runMeshCollaboration({ mesh, tamperMode: false });
+  assert.equal(res.ok, true);
+  assert.equal(res.delegated, true);
+  assert.equal(res.blocked, false);
+  assert.equal(res.state, "delegated_remote");
+  assert.equal(res.selectedWorker.id, remotePeer.id);
+  assert.equal(res.relayDecryptAttempt.ok, false);
+  assert.equal(res.chainCheck.ok, true);
+
+  // Confirm the sealed envelope truly opens with the remote peer's own private key.
+  const remoteOpen = openEnvelope(res.sealedRequest, remotePeer.keypair);
+  assert.equal(remoteOpen.ok, true);
+});
+
+test("18. sanitizePeerPayload strips apiKey, sly_data, and bearer tokens recursively in mesh & BroadcastChannel", () => {
+  const dirty = {
+    prompt: "Check AQI",
+    apiKey: "sk-live-secret",
+    sly_data: { token: "hidden" },
+    nested: { authorization: "Bearer xyz", keep: 42 },
+  };
+  const { sanitized, strippedKeys } = sanitizePeerPayload(dirty);
+  assert.deepEqual(sanitized, { prompt: "Check AQI", nested: { keep: 42 } });
+  assert.equal(strippedKeys.includes("apiKey"), true);
+  assert.equal(strippedKeys.includes("sly_data"), true);
+  assert.equal(strippedKeys.includes("authorization"), true);
+
+  const mesh = createDefaultMeshNetwork();
+  const run = runMeshCollaboration({ mesh, extraContext: { apiKey: "sk-never-send", sly_data: { secret: 1 } } });
+  assert.equal(run.ok, true);
+  assert.deepEqual(run.privacyAudit.strippedKeys.sort(), ["apiKey", "sly_data"]);
+  assert.equal(run.privacyAudit.apiKeyForwarded, false);
+  assert.equal(run.privacyAudit.slyDataForwarded, false);
+  assert.equal("apiKey" in run.openResult.payload, false);
+  assert.equal("sly_data" in run.openResult.payload, false);
+});
+
+test("19. Official WWAW MVP Profile 0.3 conformance checks (M1, M3–M5, L1, N1/N3–N8) pass 100%", () => {
+  const res = validateMvpProfile03Bundle(path.join(repoRoot, "docs"));
+  const failures = res.checks.filter((c) => !c.ok).map((c) => `${c.code}: ${c.detail}`);
+  assert.equal(res.ok, true, `MVP 0.3 conformance failures:\n${failures.join("\n")}`);
+  for (const requiredCode of ["M1", "M3", "M4", "M5", "L1", "N4", "N5", "N6", "N7", "N8"]) {
+    assert.ok(
+      res.checks.some((c) => c.code.startsWith(requiredCode) && c.ok),
+      `Missing passing check for ${requiredCode}`,
+    );
+  }
 });
 
 test("15. Zero external dependency parity: src/ and docs/ mirror files are byte-identical", () => {
