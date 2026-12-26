@@ -273,6 +273,20 @@
   }
 
   .val-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+  details.byok-drawer {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 13px;
+    padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow);
+  }
+  details.byok-drawer summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-weight: 700; color: var(--text);
+  }
+  details.byok-drawer summary::-webkit-details-marker { display: none; }
+  .byok-grid {
+    display: grid; grid-template-columns: 1.35fr 0.9fr 1fr; gap: 10px; margin-top: 10px;
+  }
+  .byok-note { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  @media (max-width: 900px) { .byok-grid { grid-template-columns: 1fr; } }
   .toast {
     position: fixed; bottom: 20px; right: 20px; z-index: 99;
     background: var(--bg-elev); border: 1px solid var(--cyan); color: var(--text);
@@ -364,8 +378,8 @@
     </div>
     <div class="kpi k-am">
       <div class="kpi-lbl">Blind Relay Opacity</div>
-      <div class="kpi-val" id="kpiRelayOpaque" style="color:var(--amber);">VERIFIED</div>
-      <div class="kpi-sub">Relay decryption attempts rejected</div>
+      <div class="kpi-val" id="kpiRelayOpaque" style="color:var(--muted);">READY</div>
+      <div class="kpi-sub" id="kpiRelaySub">Awaiting relay decryption probe</div>
     </div>
     <div class="kpi k-ro">
       <div class="kpi-lbl">MITM Tampers Blocked</div>
@@ -383,6 +397,47 @@
       <button class="btn btn-emerald" id="btnPingTabs" type="button">📡 Ping Peer Tabs</button>
     </div>
   </section>
+
+  <!-- Optional BYOK / Mozilla Otari LLM & Privacy Boundary Drawer -->
+  <details class="byok-drawer" id="byokDrawer">
+    <summary>
+      <span>🔐 Optional BYOK / Mozilla Otari LLM Mode <span style="font-weight:500;color:var(--muted);">(default: 100% offline deterministic fixture)</span></span>
+      <span class="row">
+        <span class="badge badge-emerald" id="privacyAuditBadge">Privacy strip: apiKey &amp; sly_data blocked</span>
+        <span class="badge badge-cyan" id="byokModeBadge">Mode: Offline Fixture</span>
+      </span>
+    </summary>
+    <div class="byok-grid">
+      <div>
+        <label class="kpi-lbl" for="byokEndpoint">OpenAI-Compatible Endpoint (e.g. Mozilla Otari gateway)</label>
+        <input class="input mono" id="byokEndpoint" placeholder="https://api.otari.ai/api/v1/chat/completions" autocomplete="off" />
+      </div>
+      <div>
+        <label class="kpi-lbl" for="byokModel">Model ID</label>
+        <input class="input mono" id="byokModel" value="gpt-4o-mini" autocomplete="off" />
+      </div>
+      <div>
+        <label class="kpi-lbl" for="byokApiKey">API Key (RAM only — never persisted/sent to peers)</label>
+        <input class="input mono" id="byokApiKey" type="password" placeholder="Optional sk-... / Otari token" autocomplete="off" />
+      </div>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:10px;">
+      <label class="row" style="font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="chkEnableByok" />
+        <span>Use live BYOK endpoint inside Climate Verifier (falls back cleanly if unreachable)</span>
+      </label>
+      <div class="row">
+        <label class="row" style="font-size:11.5px;color:var(--muted);cursor:pointer;">
+          <input type="checkbox" id="chkInjectPrivacyTest" />
+          <span>Inject synthetic <code>apiKey</code> &amp; <code>sly_data</code> to prove stripping</span>
+        </label>
+        <button class="btn btn-sm" id="btnTestPrivacyStrip" type="button">Verify Zero-Leak Stripping</button>
+      </div>
+    </div>
+    <div class="byok-note">
+      <strong>Consent &amp; Key Isolation Boundary:</strong> Keys stay strictly inside this tab's JavaScript memory (never written to <code>localStorage</code>, never embedded in manifests, never forwarded over <code>BroadcastChannel</code> or E2EE envelopes). Sample civic readings (AQI/carbon intensity) are clearly labeled <code>deterministic-sample-fixture</code> when offline mode is active.
+    </div>
+  </details>
 
   <!-- Main Workspace -->
   <section class="main-grid">
@@ -458,7 +513,7 @@
             <circle class="n-led" cx="161" cy="18" r="5" fill="#10b981"/>
             <text x="14" y="21" class="n-tag">WORKER · 0.97 TRUST</text>
             <text x="14" y="46" class="n-title">Climate Data Verifier</text>
-            <text x="14" y="64" class="n-sub">AQI &amp; Grid Carbon Auditor</text>
+            <text x="14" y="64" class="n-sub">Sample AQI &amp; Carbon Auditor</text>
             <text x="14" y="79" class="n-tag" id="fp-verifier">x25519: …</text>
           </g>
 
@@ -538,6 +593,7 @@
         </div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
           Open this exact page in a <strong>second browser tab</strong>. Both tabs automatically discover each other’s A2A/NANDA manifest and ephemeral X25519 public key over <code>BroadcastChannel("agentic-web-mesh-v1")</code> — zero server required.
+          <div style="font-size:11px;color:var(--dim);margin-top:4px;">Scope: same-origin tabs within the same browser profile (incognito windows &amp; cross-device peers require WebRTC signaling — see Roadmap).</div>
         </div>
         <div class="peer-list" id="peerList">
           <div style="font-size:12px;color:var(--dim);padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center;">No peer tabs discovered yet. Click “Open 2nd Tab” above!</div>
@@ -546,6 +602,7 @@
           <input class="input" id="peerTaskInput" style="flex:1;" value="Cross-tab verification ping: confirm renewable telemetry digest." aria-label="Peer tab encrypted task" />
           <button class="btn btn-primary btn-sm" id="btnSendPeerTask" type="button" disabled>Send E2EE Task</button>
         </div>
+        <div id="peerSendHint" style="font-size:11px;color:var(--dim);margin-top:4px;"></div>
         <div class="timeline" id="peerLog" style="margin-top:10px;max-height:135px;"></div>
       </div>
     </div>
@@ -559,9 +616,12 @@
         <div class="card-sub">Inspect real static discovery documents deployed on GitHub Pages or paste any third-party Agent Card JSON to validate and mount into the live registry.</div>
       </div>
       <div class="row" id="manifestTabRow">
-        <button class="btn btn-sm btn-primary" data-mfile="./.well-known/agent-card.json" type="button">.well-known/agent-card.json</button>
+        <button class="btn btn-sm btn-primary" data-mfile="./agent-manifest.json" type="button">agent-manifest.json</button>
+        <button class="btn btn-sm" data-mfile="./agentic_web_mesh.network.json" type="button">network.json</button>
+        <button class="btn btn-sm" data-mfile="./links.json" type="button">links.json</button>
+        <button class="btn btn-sm" data-mfile="./agent-mcp.json" type="button">agent-mcp.json</button>
+        <button class="btn btn-sm" data-mfile="./.well-known/agent-card.json" type="button">.well-known/agent-card.json</button>
         <button class="btn btn-sm" data-mfile="./.well-known/agents.json" type="button">.well-known/agents.json</button>
-        <button class="btn btn-sm" data-mfile="./agent-manifest.json" type="button">agent-manifest.json</button>
         <button class="btn btn-sm" data-mfile="custom" type="button">Custom Validator</button>
       </div>
     </div>
