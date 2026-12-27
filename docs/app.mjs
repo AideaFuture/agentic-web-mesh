@@ -3,6 +3,7 @@ import {
   MESH_CHANNEL_NAME,
   createAgentIdentity,
   createDefaultMeshNetwork,
+  normalizeChatCompletionsUrl,
   runMeshCollaboration,
   sanitizePeerPayload,
   validateAgentManifest,
@@ -69,6 +70,13 @@ $("btnTheme").addEventListener("click", () => {
   $("btnTheme").textContent = next === "dark" ? "☀ Light" : "🌙 Dark";
 });
 
+$("btnAiSettings").addEventListener("click", () => {
+  const drawer = $("byokDrawer");
+  drawer.open = true;
+  drawer.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => $("byokApiKey").focus(), 120);
+});
+
 $("btnOpenSecondTab").addEventListener("click", () => {
   window.open(window.location.href, "_blank", "noopener");
   toast("Opened 2nd tab — switch to Multi-Tab BroadcastChannel panel!");
@@ -132,8 +140,28 @@ function updateKpis() {
 }
 
 /* ==================== OPTIONAL BYOK / OTARI LLM ==================== */
+const DEFAULT_BROKER_INSTRUCTIONS =
+  "You are the discovery_broker front agent for Agentic Web Mesh. Welcome visitors, explain how the four-agent open-web mesh works, strip all private visitor context (such as apiKey, sly_data, or bearer tokens) before delegating to downstream agents, and coordinate routing across privacy_e2ee_relay, climate_data_verifier, and settlement_auditor. Never invent live sensor measurements; state clearly when sample deterministic civic telemetry fixtures are used. Never forward visitor API keys or private credentials to any peer agent or external site.";
+let publishedBrokerInstructions = DEFAULT_BROKER_INSTRUCTIONS;
+
+async function loadPublishedNetworkInstructions() {
+  try {
+    const resp = await fetch("./agentic_web_mesh.network.json", { cache: "no-store" });
+    if (!resp.ok) return;
+    const net = await resp.json();
+    const front = Array.isArray(net?.tools) ? net.tools.find((t) => t?.name === "discovery_broker") : null;
+    if (typeof front?.instructions === "string" && front.instructions.trim()) {
+      publishedBrokerInstructions = front.instructions.trim();
+    }
+  } catch {
+    // Keep mirrored inline default when running under file://.
+  }
+}
+
 function updateByokBadge() {
-  const enabled = Boolean($("chkEnableByok").checked && $("byokEndpoint").value.trim() && $("byokApiKey").value.trim());
+  const hasKey = Boolean($("byokApiKey").value.trim());
+  const hasEndpoint = Boolean($("byokEndpoint").value.trim());
+  const enabled = Boolean($("chkEnableByok").checked && hasEndpoint && hasKey);
   const badge = $("byokModeBadge");
   if (enabled) {
     badge.className = "badge badge-emerald";
@@ -146,22 +174,65 @@ function updateByokBadge() {
     badge.textContent = "Mode: Offline Fixture";
   }
 }
-["chkEnableByok", "byokEndpoint", "byokApiKey"].forEach((id) => {
+$("byokApiKey").addEventListener("input", () => {
+  if ($("byokApiKey").value.trim() && !$("chkEnableByok").checked) {
+    $("chkEnableByok").checked = true;
+  }
+  updateByokBadge();
+});
+["chkEnableByok", "byokEndpoint"].forEach((id) => {
   $(id).addEventListener("input", updateByokBadge);
   $(id).addEventListener("change", updateByokBadge);
 });
 
+const READONLY_TELEMETRY_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "verify_civic_telemetry",
+      description: "Returns grounded deterministic sample civic grid carbon intensity & AQI readings for District 4 solar microgrid.",
+      parameters: {
+        type: "object",
+        properties: {
+          district: { type: "string", description: "Municipal district identifier." },
+        },
+      },
+    },
+  },
+];
+
+function executeLocalReadonlyTool(toolName) {
+  if (toolName === "verify_civic_telemetry") {
+    return {
+      verdict: "COMPLIANT",
+      district: "District 4 Microgrid",
+      aqiPm25: 18.4,
+      gridCarbonIntensityGPerKwh: 142,
+      renewableSharePct: 76.8,
+      telemetrySource: "deterministic-sample-fixture",
+    };
+  }
+  return { ok: false, reason: `Unknown tool: ${toolName}` };
+}
+
 async function maybeCallByokLlm(prompt) {
-  if (!$("chkEnableByok").checked) return null;
-  const endpoint = $("byokEndpoint").value.trim();
+  const rawEndpoint = $("byokEndpoint").value.trim();
   const apiKey = $("byokApiKey").value.trim();
-  const model = $("byokModel").value.trim() || "gpt-4o-mini";
-  if (!endpoint || !apiKey) return null;
+  const model = $("byokModel").value.trim() || "alibaba/qwen3.8-flash";
+  if (!apiKey || !rawEndpoint) return null;
+  if (!$("chkEnableByok").checked) {
+    $("chkEnableByok").checked = true;
+    updateByokBadge();
+  }
   try {
-    const parsedUrl = new URL(endpoint);
-    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-      throw new Error("Endpoint must be http(s)");
-    }
+    const endpoint = normalizeChatCompletionsUrl(rawEndpoint);
+    const baseMessages = [
+      {
+        role: "system",
+        content: `${publishedBrokerInstructions}\nRespond concisely with JSON keys: verdict, summary, recommendations (array of strings).`,
+      },
+      { role: "user", content: prompt },
+    ];
     const resp = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -171,18 +242,49 @@ async function maybeCallByokLlm(prompt) {
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        messages: [
-          {
-            role: "system",
-            content: "You are an Open Agentic Web civic verification agent. Respond concisely with JSON keys: verdict, summary, recommendations (array of strings).",
-          },
-          { role: "user", content: prompt },
-        ],
+        messages: baseMessages,
+        tools: READONLY_TELEMETRY_TOOLS,
+        tool_choice: "auto",
       }),
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    const content = data?.choices?.[0]?.message?.content || "";
+    const message = data?.choices?.[0]?.message || {};
+
+    // Handle optional grounded read-only tool_calls round-trip (P3 page.grounded).
+    if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+      const tc = message.tool_calls[0];
+      const toolName = tc?.function?.name || "verify_civic_telemetry";
+      const toolOutput = executeLocalReadonlyTool(toolName);
+      const followResp = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          messages: [
+            ...baseMessages,
+            message,
+            { role: "tool", tool_call_id: tc.id || "call_1", name: toolName, content: JSON.stringify(toolOutput) },
+          ],
+        }),
+      });
+      if (followResp.ok) {
+        const followData = await followResp.json();
+        const followText = followData?.choices?.[0]?.message?.content || "";
+        try {
+          return { ...JSON.parse(followText), toolCalled: toolName, toolResult: toolOutput, telemetrySource: "byok-llm", model };
+        } catch {
+          return { verdict: toolOutput.verdict, summary: followText.slice(0, 600), toolCalled: toolName, toolResult: toolOutput, telemetrySource: "byok-llm", model };
+        }
+      }
+      return { ...toolOutput, toolCalled: toolName, telemetrySource: "byok-llm-tool", model };
+    }
+
+    const content = typeof message.content === "string" ? message.content : "";
     try {
       const parsed = JSON.parse(content);
       return { ...parsed, telemetrySource: "byok-llm", model };
@@ -275,7 +377,7 @@ async function executeCollaboration(tamperMode = false) {
 
   const extraContext = $("chkInjectPrivacyTest").checked
     ? {
-        apiKey: $("byokApiKey").value.trim() || "sk-synthetic-demo-blocked",
+        apiKey: "sk-synthetic-demo-blocked",
         sly_data: { internalNote: "never-forwarded-to-peer" },
       }
     : null;
@@ -552,7 +654,7 @@ $("btnSendPeerTask").addEventListener("click", () => {
     prompt,
     fromTab: tabShortId,
     ...($("chkInjectPrivacyTest").checked
-      ? { apiKey: $("byokApiKey").value.trim() || "sk-synthetic-demo-blocked", sly_data: { secret: true } }
+      ? { apiKey: "sk-synthetic-demo-blocked", sly_data: { secret: true } }
       : {}),
   };
   const { strippedKeys } = sanitizePeerPayload(draftPayload);
@@ -770,3 +872,4 @@ $("btnMountCustom").addEventListener("click", () => {
 /* ==================== INIT ==================== */
 updateKpis();
 loadManifest("./agent-manifest.json");
+loadPublishedNetworkInstructions();
