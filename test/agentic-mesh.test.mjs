@@ -14,6 +14,7 @@ import {
   createAgentIdentity,
   createDefaultMeshNetwork,
   createTaskReceipt,
+  normalizeChatCompletionsUrl,
   openEnvelope,
   runMeshCollaboration,
   sanitizePeerPayload,
@@ -444,6 +445,38 @@ test("19. Official WWAW MVP Profile 0.3 conformance checks (M1, M3–M5, L1, N1/
       `Missing passing check for ${requiredCode}`,
     );
   }
+});
+
+test("20. normalizeChatCompletionsUrl normalizes /v1 routers and docs/app.mjs never taints privacy demo with real apiKey", () => {
+  assert.equal(
+    normalizeChatCompletionsUrl("https://api.otari.ai/api/v1"),
+    "https://api.otari.ai/api/v1/chat/completions",
+  );
+  assert.equal(
+    normalizeChatCompletionsUrl("https://api.otari.ai/api/v1/"),
+    "https://api.otari.ai/api/v1/chat/completions",
+  );
+  assert.equal(
+    normalizeChatCompletionsUrl("https://api.otari.ai/api/v1/chat/completions"),
+    "https://api.otari.ai/api/v1/chat/completions",
+  );
+  assert.equal(
+    normalizeChatCompletionsUrl("http://127.0.0.1:4000"),
+    "http://127.0.0.1:4000/v1/chat/completions",
+  );
+  assert.throws(() => normalizeChatCompletionsUrl("ftp://example.com/v1"), /http or https/);
+
+  const appSource = fs.readFileSync(path.join(repoRoot, "docs/app.mjs"), "utf8");
+  assert.equal(
+    /apiKey:\s*\$\(["']byokApiKey["']\)/.test(appSource),
+    false,
+    "docs/app.mjs must never place real #byokApiKey value into synthetic privacy-test payloads",
+  );
+  assert.equal(
+    appSource.includes("sk-synthetic-demo-blocked"),
+    true,
+    "Privacy-strip demo must use synthetic placeholder key literal only",
+  );
 });
 
 test("15. Zero external dependency parity: src/ and docs/ mirror files are byte-identical", () => {
