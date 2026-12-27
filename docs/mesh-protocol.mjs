@@ -817,6 +817,35 @@ const SENSITIVE_CONTEXT_KEYS = new Set([
 ]);
 
 /**
+ * Normalizes an OpenAI-compatible router/base URL to its `/chat/completions` endpoint.
+ * Examples:
+ *  - "https://api.otari.ai/api/v1" -> "https://api.otari.ai/api/v1/chat/completions"
+ *  - "https://api.otari.ai/api/v1/" -> "https://api.otari.ai/api/v1/chat/completions"
+ *  - "https://api.otari.ai/api/v1/chat/completions" -> unchanged
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeChatCompletionsUrl(raw) {
+  const input = String(raw || "").trim();
+  if (!input) {
+    throw new Error("Model router URL is empty");
+  }
+  const parsed = new URL(input);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Model router endpoint must use http or https");
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, "");
+  if (cleanPath.endsWith("/chat/completions")) {
+    parsed.pathname = cleanPath;
+  } else if (cleanPath.endsWith("/v1") || /\/v\d+$/.test(cleanPath)) {
+    parsed.pathname = `${cleanPath}/chat/completions`;
+  } else if (!cleanPath) {
+    parsed.pathname = "/v1/chat/completions";
+  }
+  return parsed.toString();
+}
+
+/**
  * Strips sensitive visitor context (`apiKey`, `sly_data`, tokens, secrets) before any
  * payload crosses an inter-agent relay or cross-tab peer boundary.
  * @param {unknown} value
